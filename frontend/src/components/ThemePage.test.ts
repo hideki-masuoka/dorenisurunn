@@ -119,10 +119,9 @@ describe('ThemePage', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
 
-    // 画像サムネイルをクリックすると拡大モーダルが開く
-    const thumbBtn = screen.getByRole('button', { name: '他人の話し中話題 の画像を拡大表示' });
-    await fireEvent.click(thumbBtn);
-    expect(screen.getByRole('dialog', { name: /拡大表示/ })).toBeInTheDocument();
+    // 画像サムネイルが詳細ページへのリンクになっている
+    const thumbLink = screen.getByRole('link', { name: '他人の話し中話題 の詳細を開く' });
+    expect(thumbLink).toHaveAttribute('href', '/themes/theme-1/topics/top-2');
   });
 
   it('toggles projector mode with focused discussing section and hides composer', async () => {

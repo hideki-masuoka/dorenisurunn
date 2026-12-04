@@ -37,6 +37,14 @@ export interface RecentThemeEntry {
   visitedAt: string;
 }
 
+export interface LinkPreview {
+  url: string;
+  title: string;
+  description: string;
+  imageUrl: string | null;
+  siteName: string;
+}
+
 export type InitialPageData =
   | { page: 'home' }
   | { page: 'theme'; theme: Theme; topics: Topic[] }

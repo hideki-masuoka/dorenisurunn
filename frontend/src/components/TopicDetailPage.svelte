@@ -14,10 +14,14 @@
     readInitialProjectorMode,
     syncProjectorQueryParam,
   } from '../lib/projector';
+  import { extractUniqueUrls } from '../lib/linkify';
   import { STATUS_LABELS, formatDateTime } from '../lib/topicHelpers';
   import type { Comment, Theme, Topic, TopicStatus } from '../types';
   import Icon from './Icon.svelte';
   import ImageLightboxModal from './ImageLightboxModal.svelte';
+  import LinkifiedText from './LinkifiedText.svelte';
+  import LinkPreviewList from './LinkPreviewList.svelte';
+  import LinkPreviewModal from './LinkPreviewModal.svelte';
   import TopicEditModal from './TopicEditModal.svelte';
 
   interface Props {
@@ -44,6 +48,7 @@
   let submitting = $state(false);
   let errorMessage = $state('');
   let lightboxOpen = $state(false);
+  let linkModal = $state<{ url: string; title: string } | null>(null);
   let editingOpen = $state(false);
   let detailGeneration = 0;
 
@@ -182,7 +187,16 @@
       <h1>{topic.title}</h1>
 
       {#if topic.description}
-        <p class="detail-desc">{topic.description}</p>
+        <p class="detail-desc">
+          <LinkifiedText
+            text={topic.description}
+            onOpenUrl={(url) => (linkModal = { url, title: url })}
+          />
+        </p>
+        <LinkPreviewList
+          urls={extractUniqueUrls(topic.description)}
+          onOpenUrl={(url, title) => (linkModal = { url, title: title ?? url })}
+        />
       {/if}
 
       {#if topic.imageUrl}
@@ -300,6 +314,13 @@
     onClose={() => (lightboxOpen = false)}
   />
 {/if}
+
+<LinkPreviewModal
+  open={linkModal !== null}
+  url={linkModal?.url ?? ''}
+  title={linkModal?.title ?? ''}
+  onClose={() => (linkModal = null)}
+/>
 
 <TopicEditModal
   topic={editingOpen ? topic : null}

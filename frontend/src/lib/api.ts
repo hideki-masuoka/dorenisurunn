@@ -1,4 +1,4 @@
-import type { Comment, Theme, Topic, TopicStatus } from '../types';
+import type { Comment, LinkPreview, Theme, Topic, TopicStatus } from '../types';
 import { getOrCreateAuthorToken } from './storage';
 
 async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
@@ -131,4 +131,11 @@ export async function deleteComment(
     `/api/themes/${encodeURIComponent(themeId)}/topics/${encodeURIComponent(topicId)}/comments/${encodeURIComponent(commentId)}`,
     { method: 'DELETE' },
   );
+}
+
+export async function fetchLinkPreview(url: string): Promise<LinkPreview> {
+  const res = await requestJson<{ preview: LinkPreview }>(
+    `/api/link-preview?url=${encodeURIComponent(url)}`,
+  );
+  return res.preview;
 }

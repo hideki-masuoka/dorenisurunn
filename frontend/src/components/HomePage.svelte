@@ -35,7 +35,7 @@
 <main class="container">
   <header class="hero">
     <p class="eyebrow">DORENISURUNN // TOPIC BOARD</p>
-    <h1>どれにするん？</h1>
+    <h1>どれにするんな？</h1>
     <p class="lead">
       複数の話題を持ち寄って、イイネやコメントでピックアップしながら皆で話すための話題ボード
     </p>

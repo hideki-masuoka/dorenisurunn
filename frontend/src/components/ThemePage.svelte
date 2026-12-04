@@ -26,7 +26,8 @@
   } from '../lib/topicHelpers';
   import type { Theme, Topic, TopicStatus } from '../types';
   import Icon from './Icon.svelte';
-  import ImageLightboxModal from './ImageLightboxModal.svelte';
+  import LinkifiedText from './LinkifiedText.svelte';
+  import LinkPreviewModal from './LinkPreviewModal.svelte';
   import QrShareModal from './QrShareModal.svelte';
   import TopicEditModal from './TopicEditModal.svelte';
 
@@ -54,7 +55,7 @@
   let imageProcessing = $state(false);
   let isDraggingImage = $state(false);
   let fileInputEl: HTMLInputElement | undefined = $state();
-  let lightboxImage = $state<{ src: string; alt: string } | null>(null);
+  let linkModal = $state<{ url: string; title: string } | null>(null);
   let editingTopic = $state<Topic | null>(null);
   let submitting = $state(false);
   let errorMessage = $state('');
@@ -328,12 +329,10 @@
     >
       {#if topic.imageUrl}
         <div class="topic-thumb-wrap">
-          <button
-            type="button"
-            class="thumb-btn"
-            onclick={() =>
-              (lightboxImage = { src: topic.imageUrl!, alt: `${topic.title} の添付画像` })}
-            aria-label={`${topic.title} の画像を拡大表示`}
+          <a
+            href={buildTopicLink(theme.id, topic.id, projectorMode)}
+            class="thumb-link"
+            aria-label={`${topic.title} の詳細を開く`}
           >
             <img
               src={topic.imageUrl}
@@ -341,7 +340,7 @@
               class="topic-thumb"
               loading="lazy"
             />
-          </button>
+          </a>
         </div>
       {/if}
 
@@ -361,7 +360,12 @@
         </h3>
 
         {#if topic.description}
-          <p class="topic-desc">{topic.description}</p>
+          <p class="topic-desc">
+            <LinkifiedText
+              text={topic.description}
+              onOpenUrl={(url) => (linkModal = { url, title: url })}
+            />
+          </p>
         {/if}
 
         <div class="topic-footer">
@@ -543,11 +547,11 @@
   onClose={() => (qrOpen = false)}
 />
 
-<ImageLightboxModal
-  open={lightboxImage !== null}
-  src={lightboxImage?.src ?? ''}
-  alt={lightboxImage?.alt ?? ''}
-  onClose={() => (lightboxImage = null)}
+<LinkPreviewModal
+  open={linkModal !== null}
+  url={linkModal?.url ?? ''}
+  title={linkModal?.title ?? ''}
+  onClose={() => (linkModal = null)}
 />
 
 <TopicEditModal
@@ -656,11 +660,7 @@
     background: var(--surface-muted);
   }
 
-  .thumb-btn {
-    padding: 0;
-    border: none;
-    background: transparent;
-    cursor: zoom-in;
+  .thumb-link {
     display: block;
     width: 100%;
     aspect-ratio: 16 / 9;
@@ -675,7 +675,7 @@
     transition: transform 0.2s ease;
   }
 
-  .thumb-btn:hover .topic-thumb {
+  .thumb-link:hover .topic-thumb {
     transform: scale(1.03);
   }
 
@@ -1033,7 +1033,7 @@
     border-right: 1px solid var(--border);
   }
 
-  .focused-card .thumb-btn {
+  .focused-card .thumb-link {
     height: 100%;
     min-height: 220px;
   }
