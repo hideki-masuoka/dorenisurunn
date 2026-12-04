@@ -1,0 +1,15 @@
+vendor/
+node_modules/
+public/assets/
+.phpunit.cache/
+.phpunit.result.cache
+coverage/
+composer.lock
+package-lock.json
+*.php
+*.xml
+*.neon
+initial_spec.md
+working-docs/
+tmp/
+data/

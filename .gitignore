@@ -1,0 +1,12 @@
+tmp/
+/vendor/
+/node_modules/
+/public/assets/
+/.phpunit.cache/
+/.phpunit.result.cache
+/coverage/
+/data/
+.env
+.env.local
+.DS_Store
+*.log
