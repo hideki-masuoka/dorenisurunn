@@ -25,6 +25,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
         private readonly string $projectId,
         private readonly HttpClientInterface $httpClient,
         private readonly ?string $emulatorHost = null,
+        private readonly string $collectionPrefix = '',
     ) {}
 
     public function createTheme(Theme $theme): void
@@ -36,12 +37,12 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
             'createdAt' => ['stringValue' => $theme->createdAt],
         ];
 
-        $this->createDocument('themes', $theme->id, $fields);
+        $this->createDocument($this->themesCollection(), $theme->id, $fields);
     }
 
     public function findTheme(string $themeId): ?Theme
     {
-        $doc = $this->getDocument('themes/' . rawurlencode($themeId));
+        $doc = $this->getDocument($this->themePath($themeId));
         if ($doc === null) {
             return null;
         }
@@ -61,7 +62,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
 
     public function listTopicsByTheme(string $themeId): array
     {
-        $docs = $this->listDocuments('themes/' . rawurlencode($themeId) . '/topics');
+        $docs = $this->listDocuments($this->topicsCollection($themeId));
         $topics = [];
         foreach ($docs as $doc) {
             $topic = $this->hydrateTopic($doc, $themeId);
@@ -77,7 +78,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
 
     public function findTopic(string $themeId, string $topicId): ?Topic
     {
-        $doc = $this->getDocument('themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId));
+        $doc = $this->getDocument($this->topicPath($themeId, $topicId));
         if ($doc === null) {
             return null;
         }
@@ -103,12 +104,12 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
             $fields['imageDataUrl'] = ['stringValue' => $topic->imageDataUrl];
         }
 
-        $this->createDocument('themes/' . rawurlencode($topic->themeId) . '/topics', $topic->id, $fields);
+        $this->createDocument($this->topicsCollection($topic->themeId), $topic->id, $fields);
     }
 
     public function incrementTopicLikes(string $themeId, string $topicId): ?Topic
     {
-        $docName = $this->documentResourceName('themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId));
+        $docName = $this->documentResourceName($this->topicPath($themeId, $topicId));
         $ok = $this->commitWrites([
             [
                 'transform' => [
@@ -130,7 +131,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
 
     public function updateTopicStatus(string $themeId, string $topicId, TopicStatus $status): ?Topic
     {
-        $path = 'themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId) . '?updateMask.fieldPaths=status';
+        $path = $this->topicPath($themeId, $topicId) . '?updateMask.fieldPaths=status';
         $response = $this->authorizedRequest('PATCH', $this->baseUrl() . '/' . $path, [
             'fields' => [
                 'status' => ['stringValue' => $status->value],
@@ -152,7 +153,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
         string $description,
         ?string $imageDataUrl,
     ): ?Topic {
-        $path = 'themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId)
+        $path = $this->topicPath($themeId, $topicId)
             . '?updateMask.fieldPaths=title&updateMask.fieldPaths=description&updateMask.fieldPaths=imageDataUrl';
         $response = $this->authorizedRequest('PATCH', $this->baseUrl() . '/' . $path, [
             'fields' => [
@@ -178,15 +179,15 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
         }
 
         foreach ($this->listCommentsByTopic($themeId, $topicId) as $comment) {
-            $this->deleteDocument('themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId) . '/comments/' . rawurlencode($comment->id));
+            $this->deleteDocument($this->commentPath($themeId, $topicId, $comment->id));
         }
 
-        return $this->deleteDocument('themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId));
+        return $this->deleteDocument($this->topicPath($themeId, $topicId));
     }
 
     public function listCommentsByTopic(string $themeId, string $topicId): array
     {
-        $docs = $this->listDocuments('themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId) . '/comments');
+        $docs = $this->listDocuments($this->commentsCollection($themeId, $topicId));
         $comments = [];
         foreach ($docs as $doc) {
             $comment = $this->hydrateComment($doc, $themeId, $topicId);
@@ -202,7 +203,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
 
     public function findComment(string $themeId, string $topicId, string $commentId): ?Comment
     {
-        $doc = $this->getDocument('themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId) . '/comments/' . rawurlencode($commentId));
+        $doc = $this->getDocument($this->commentPath($themeId, $topicId, $commentId));
         if ($doc === null) {
             return null;
         }
@@ -212,7 +213,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
 
     public function createComment(Comment $comment): void
     {
-        $collection = 'themes/' . rawurlencode($comment->themeId) . '/topics/' . rawurlencode($comment->topicId) . '/comments';
+        $collection = $this->commentsCollection($comment->themeId, $comment->topicId);
         $this->createDocument($collection, $comment->id, [
             'id' => ['stringValue' => $comment->id],
             'themeId' => ['stringValue' => $comment->themeId],
@@ -223,7 +224,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
             'createdAt' => ['stringValue' => $comment->createdAt],
         ]);
 
-        $topicDocName = $this->documentResourceName('themes/' . rawurlencode($comment->themeId) . '/topics/' . rawurlencode($comment->topicId));
+        $topicDocName = $this->documentResourceName($this->topicPath($comment->themeId, $comment->topicId));
         $this->commitWrites([
             [
                 'transform' => [
@@ -244,12 +245,12 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
             return false;
         }
 
-        $deleted = $this->deleteDocument('themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId) . '/comments/' . rawurlencode($commentId));
+        $deleted = $this->deleteDocument($this->commentPath($themeId, $topicId, $commentId));
         if (!$deleted) {
             return false;
         }
 
-        $topicDocName = $this->documentResourceName('themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId));
+        $topicDocName = $this->documentResourceName($this->topicPath($themeId, $topicId));
         $this->commitWrites([
             [
                 'transform' => [
@@ -284,6 +285,36 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
         return $this->documentRootPath() . '/' . ltrim($relativePath, '/');
     }
 
+    private function themesCollection(): string
+    {
+        return rawurlencode($this->collectionPrefix . 'themes');
+    }
+
+    private function themePath(string $themeId): string
+    {
+        return $this->themesCollection() . '/' . rawurlencode($themeId);
+    }
+
+    private function topicsCollection(string $themeId): string
+    {
+        return $this->themePath($themeId) . '/topics';
+    }
+
+    private function topicPath(string $themeId, string $topicId): string
+    {
+        return $this->topicsCollection($themeId) . '/' . rawurlencode($topicId);
+    }
+
+    private function commentsCollection(string $themeId, string $topicId): string
+    {
+        return $this->topicPath($themeId, $topicId) . '/comments';
+    }
+
+    private function commentPath(string $themeId, string $topicId, string $commentId): string
+    {
+        return $this->commentsCollection($themeId, $topicId) . '/' . rawurlencode($commentId);
+    }
+
     /**
      * @param array<string, mixed> $fields
      */
@@ -291,8 +322,23 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
     {
         $url = $this->baseUrl() . '/' . ltrim($collectionPath, '/') . '?documentId=' . rawurlencode($documentId);
         $response = $this->authorizedRequest('POST', $url, ['fields' => $fields]);
-        if ($response === null || $response['status'] >= 400) {
-            throw new RuntimeException(sprintf('Firestore createDocument failed for %s/%s', $collectionPath, $documentId));
+        if ($response === null) {
+            throw new RuntimeException(sprintf(
+                'Firestore createDocument failed for %s/%s: no HTTP response',
+                $collectionPath,
+                $documentId,
+            ));
+        }
+
+        if ($response['status'] >= 400) {
+            $snippet = substr(str_replace(["\r", "\n"], ' ', $response['body']), 0, 500);
+            throw new RuntimeException(sprintf(
+                'Firestore createDocument failed for %s/%s (status=%d, body=%s)',
+                $collectionPath,
+                $documentId,
+                $response['status'],
+                $snippet,
+            ));
         }
     }
 
@@ -391,6 +437,10 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
         );
 
         if ($response === null || $response['status'] !== 200) {
+            error_log(sprintf(
+                '[FirestoreBoardRepository] Metadata token request failed (status=%s)',
+                $response === null ? 'null' : (string) $response['status'],
+            ));
             return null;
         }
 
@@ -398,6 +448,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
         $token = $decoded['access_token'] ?? null;
         $expiresIn = $decoded['expires_in'] ?? 300;
         if (!is_string($token) || $token === '') {
+            error_log('[FirestoreBoardRepository] Metadata token response did not contain access_token');
             return null;
         }
 

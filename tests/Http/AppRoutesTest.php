@@ -36,6 +36,12 @@ final class AppRoutesTest extends TestCase
         self::assertSame('ok', $decoded['status'] ?? null);
     }
 
+    public function testEnablesFlightErrorLogging(): void
+    {
+        $app = $this->createApp();
+        self::assertTrue($app->get('flight.log_errors'));
+    }
+
     public function testHomeRouteRendersHtmlWithInitialData(): void
     {
         $app = $this->createApp();

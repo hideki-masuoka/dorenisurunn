@@ -24,6 +24,7 @@ final class AppFactory
     ): Engine {
         $app = new Engine();
         $app->set('flight.views.path', $rootDir . '/views');
+        $app->set('flight.log_errors', true);
 
         $boardRepo = $repository ?? self::createRepository($rootDir);
         $service = new BoardService($boardRepo);
@@ -281,6 +282,7 @@ final class AppFactory
                 projectId: $projectId,
                 httpClient: new CurlHttpClient(),
                 emulatorHost: self::resolveEnv('FIRESTORE_EMULATOR_HOST'),
+                collectionPrefix: self::resolveEnv('FIRESTORE_COLLECTION_PREFIX') ?? '',
             );
         }
 
