@@ -69,6 +69,28 @@ export async function updateTopicStatus(
   return res.topic;
 }
 
+export type ImageEditAction = 'keep' | 'replace' | 'remove';
+
+export async function updateTopic(
+  themeId: string,
+  topicId: string,
+  payload: {
+    title: string;
+    description: string;
+    imageAction: ImageEditAction;
+    imageDataUrl?: string | null;
+  },
+): Promise<Topic> {
+  const res = await requestJson<{ topic: Topic }>(
+    `/api/themes/${encodeURIComponent(themeId)}/topics/${encodeURIComponent(topicId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.topic;
+}
+
 export async function deleteTopic(themeId: string, topicId: string): Promise<void> {
   await requestJson<{ ok: boolean }>(
     `/api/themes/${encodeURIComponent(themeId)}/topics/${encodeURIComponent(topicId)}`,

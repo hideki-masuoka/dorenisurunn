@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemePage from './ThemePage.svelte';
 import type { Theme, Topic } from '../types';
@@ -43,9 +43,10 @@ describe('ThemePage', () => {
   beforeEach(() => {
     localStorage.clear();
     let currentLikes = 4;
+    let currentTitle = topics[0].title;
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.endsWith('/likes')) {
           currentLikes += 1;
@@ -56,10 +57,23 @@ describe('ThemePage', () => {
             { status: 200 },
           );
         }
+        if (init?.method === 'PATCH' && url.endsWith('/topics/top-1')) {
+          const payload = JSON.parse(String(init.body)) as { title: string; description: string };
+          currentTitle = payload.title;
+          return new Response(
+            JSON.stringify({
+              topic: { ...topics[0], title: currentTitle, description: payload.description },
+            }),
+            { status: 200 },
+          );
+        }
         return new Response(
           JSON.stringify({
             theme,
-            topics: [topics[0], { ...topics[1], likesCount: currentLikes }],
+            topics: [
+              { ...topics[0], title: currentTitle },
+              { ...topics[1], likesCount: currentLikes },
+            ],
           }),
           { status: 200 },
         );
@@ -78,8 +92,17 @@ describe('ThemePage', () => {
     expect(screen.getByText('自分の話題')).toBeInTheDocument();
     expect(screen.getByText('他人の話し中話題')).toBeInTheDocument();
 
-    // 所有者の話題のみ削除ボタンが1つだけ表示される
+    // 所有者の話題のみ削除・編集ボタンが1つずつ表示される
     expect(screen.getAllByRole('button', { name: '削除' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: '編集' })).toHaveLength(1);
+
+    // 編集モーダルでタイトルを更新
+    await fireEvent.click(screen.getByRole('button', { name: '編集' }));
+    const editDialog = screen.getByRole('dialog', { name: '話題を編集する' });
+    const editTitleInput = within(editDialog).getByLabelText('話題のタイトル *');
+    await fireEvent.input(editTitleInput, { target: { value: '編集後の話題タイトル' } });
+    await fireEvent.click(within(editDialog).getByRole('button', { name: '変更を保存' }));
+    expect(await screen.findByText('編集後の話題タイトル')).toBeInTheDocument();
 
     // 「話し中」タブで絞り込み
     await fireEvent.click(screen.getByRole('tab', { name: '話し中' }));

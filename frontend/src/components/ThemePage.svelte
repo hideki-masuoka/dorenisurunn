@@ -19,6 +19,7 @@
   import type { Theme, Topic, TopicStatus } from '../types';
   import ImageLightboxModal from './ImageLightboxModal.svelte';
   import QrShareModal from './QrShareModal.svelte';
+  import TopicEditModal from './TopicEditModal.svelte';
 
   interface Props {
     initialTheme: Theme;
@@ -42,6 +43,7 @@
   let isDraggingImage = $state(false);
   let fileInputEl: HTMLInputElement | undefined = $state();
   let lightboxImage = $state<{ src: string; alt: string } | null>(null);
+  let editingTopic = $state<Topic | null>(null);
   let submitting = $state(false);
   let errorMessage = $state('');
   let boardGeneration = 0;
@@ -181,7 +183,7 @@
   }
 </script>
 
-<main class="container">
+<main class="container container-wide">
   <nav class="top-nav">
     <a href="/">← トップへ戻る</a>
     <div class="nav-actions">
@@ -201,6 +203,138 @@
     {/if}
     <p class="poll-note">8秒ごとに自動更新中・イイネは何回でも押せます</p>
   </header>
+
+  <section class="controls">
+    <div class="filter-tabs" role="tablist" aria-label="ステータスフィルタ">
+      {#each [['all', 'すべて'], ['pending', '未議論'], ['discussing', '話し中'], ['done', '完了']] as const as [value, label] (value)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={statusFilter === value}
+          class="tab-btn"
+          class:active={statusFilter === value}
+          onclick={() => (statusFilter = value)}
+        >
+          {label}
+        </button>
+      {/each}
+    </div>
+
+    <div class="sort-box">
+      <label for="sort-select">並び順:</label>
+      <select id="sort-select" bind:value={sortOrder}>
+        <option value="likes">イイネが多い順</option>
+        <option value="newest">新着順</option>
+      </select>
+    </div>
+  </section>
+
+  {#if visibleTopics.length === 0}
+    <div class="card empty-state">
+      <p>表示できる話題がまだありません。最初の話題を追加してみましょう！</p>
+    </div>
+  {:else}
+    <ul class="topic-list">
+      {#each visibleTopics as topic (topic.id)}
+        <li class="card topic-card" class:is-discussing={topic.status === 'discussing'}>
+          {#if topic.imageUrl}
+            <div class="topic-thumb-wrap">
+              <button
+                type="button"
+                class="thumb-btn"
+                onclick={() =>
+                  (lightboxImage = { src: topic.imageUrl!, alt: `${topic.title} の添付画像` })}
+                aria-label={`${topic.title} の画像を拡大表示`}
+              >
+                <img
+                  src={topic.imageUrl}
+                  alt={`${topic.title} の添付画像`}
+                  class="topic-thumb"
+                  loading="lazy"
+                />
+              </button>
+            </div>
+          {/if}
+
+          <div class="topic-body">
+            <div class="topic-meta">
+              <span class={`status-pill status-${topic.status}`}>
+                {STATUS_LABELS[topic.status]}
+              </span>
+              <span class="author">{topic.authorName || '匿名'}</span>
+              <span class="date">{formatDateTime(topic.createdAt)}</span>
+            </div>
+
+            <h3 class="topic-title">
+              <a
+                href={`/themes/${encodeURIComponent(theme.id)}/topics/${encodeURIComponent(topic.id)}`}
+              >
+                {topic.title}
+              </a>
+            </h3>
+
+            {#if topic.description}
+              <p class="topic-desc">{topic.description}</p>
+            {/if}
+
+            <div class="topic-footer">
+              <div class="footer-primary">
+                <button
+                  type="button"
+                  class="like-btn"
+                  onclick={() => handleLike(topic.id)}
+                  aria-label={`${topic.title} にイイネする（現在 ${topic.likesCount} 件）`}
+                >
+                  <span class="like-icon" aria-hidden="true">👏</span>
+                  <span class="like-count">{topic.likesCount}</span>
+                </button>
+
+                <a
+                  class="comment-link"
+                  href={`/themes/${encodeURIComponent(theme.id)}/topics/${encodeURIComponent(topic.id)}`}
+                >
+                  💬 {topic.commentsCount} 詳細
+                </a>
+              </div>
+
+              <div class="topic-actions">
+                <select
+                  aria-label={`${topic.title} のステータス`}
+                  value={topic.status}
+                  onchange={(e) =>
+                    handleStatusChange(
+                      topic.id,
+                      (e.currentTarget as HTMLSelectElement).value as TopicStatus,
+                    )}
+                >
+                  <option value="pending">未議論</option>
+                  <option value="discussing">話し中</option>
+                  <option value="done">完了</option>
+                </select>
+
+                {#if topic.isOwner}
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    onclick={() => (editingTopic = topic)}
+                  >
+                    編集
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-danger btn-sm"
+                    onclick={() => handleDelete(topic.id)}
+                  >
+                    削除
+                  </button>
+                {/if}
+              </div>
+            </div>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 
   <section class="card composer">
     <h2>話題を追加する</h2>
@@ -287,132 +421,6 @@
       </button>
     </form>
   </section>
-
-  <section class="controls">
-    <div class="filter-tabs" role="tablist" aria-label="ステータスフィルタ">
-      {#each [['all', 'すべて'], ['pending', '未議論'], ['discussing', '話し中'], ['done', '完了']] as const as [value, label] (value)}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={statusFilter === value}
-          class="tab-btn"
-          class:active={statusFilter === value}
-          onclick={() => (statusFilter = value)}
-        >
-          {label}
-        </button>
-      {/each}
-    </div>
-
-    <div class="sort-box">
-      <label for="sort-select">並び順:</label>
-      <select id="sort-select" bind:value={sortOrder}>
-        <option value="likes">イイネが多い順</option>
-        <option value="newest">新着順</option>
-      </select>
-    </div>
-  </section>
-
-  {#if visibleTopics.length === 0}
-    <div class="card empty-state">
-      <p>表示できる話題がまだありません。最初の話題を追加してみましょう！</p>
-    </div>
-  {:else}
-    <ul class="topic-list">
-      {#each visibleTopics as topic (topic.id)}
-        <li class="card topic-card" class:is-discussing={topic.status === 'discussing'}>
-          <div class="like-col">
-            <button
-              type="button"
-              class="like-btn"
-              onclick={() => handleLike(topic.id)}
-              aria-label={`${topic.title} にイイネする（現在 ${topic.likesCount} 件）`}
-            >
-              <span class="like-icon" aria-hidden="true">👏</span>
-              <span class="like-count">{topic.likesCount}</span>
-              <span class="like-label">イイネ</span>
-            </button>
-          </div>
-
-          <div class="topic-body">
-            <div class="topic-meta">
-              <span class={`status-pill status-${topic.status}`}>
-                {STATUS_LABELS[topic.status]}
-              </span>
-              <span class="author">{topic.authorName || '匿名'}</span>
-              <span class="date">{formatDateTime(topic.createdAt)}</span>
-            </div>
-
-            <h3 class="topic-title">
-              <a
-                href={`/themes/${encodeURIComponent(theme.id)}/topics/${encodeURIComponent(topic.id)}`}
-              >
-                {topic.title}
-              </a>
-            </h3>
-
-            {#if topic.description}
-              <p class="topic-desc">{topic.description}</p>
-            {/if}
-
-            {#if topic.imageUrl}
-              <div class="topic-thumb-wrap">
-                <button
-                  type="button"
-                  class="thumb-btn"
-                  onclick={() =>
-                    (lightboxImage = { src: topic.imageUrl!, alt: `${topic.title} の添付画像` })}
-                  aria-label={`${topic.title} の画像を拡大表示`}
-                >
-                  <img
-                    src={topic.imageUrl}
-                    alt={`${topic.title} の添付画像`}
-                    class="topic-thumb"
-                    loading="lazy"
-                  />
-                </button>
-              </div>
-            {/if}
-
-            <div class="topic-footer">
-              <a
-                class="comment-link"
-                href={`/themes/${encodeURIComponent(theme.id)}/topics/${encodeURIComponent(topic.id)}`}
-              >
-                💬 コメント ({topic.commentsCount}) / 詳細を開く
-              </a>
-
-              <div class="topic-actions">
-                <select
-                  aria-label={`${topic.title} のステータス`}
-                  value={topic.status}
-                  onchange={(e) =>
-                    handleStatusChange(
-                      topic.id,
-                      (e.currentTarget as HTMLSelectElement).value as TopicStatus,
-                    )}
-                >
-                  <option value="pending">未議論</option>
-                  <option value="discussing">話し中</option>
-                  <option value="done">完了</option>
-                </select>
-
-                {#if topic.isOwner}
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-sm"
-                    onclick={() => handleDelete(topic.id)}
-                  >
-                    削除
-                  </button>
-                {/if}
-              </div>
-            </div>
-          </div>
-        </li>
-      {/each}
-    </ul>
-  {/if}
 </main>
 
 <QrShareModal
@@ -429,7 +437,20 @@
   onClose={() => (lightboxImage = null)}
 />
 
+<TopicEditModal
+  topic={editingTopic}
+  onClose={() => (editingTopic = null)}
+  onSaved={(updated) => {
+    boardGeneration++;
+    topics = topics.map((t) => (t.id === updated.id ? updated : t));
+  }}
+/>
+
 <style>
+  .container-wide {
+    max-width: 1120px;
+  }
+
   .top-nav {
     display: flex;
     justify-content: space-between;
@@ -466,7 +487,7 @@
   }
 
   .composer {
-    margin-bottom: 1.25rem;
+    margin-top: 1.75rem;
   }
 
   .composer h2 {
@@ -517,26 +538,32 @@
   }
 
   .topic-thumb-wrap {
-    margin-bottom: 0.75rem;
+    width: 100%;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-muted);
   }
 
   .thumb-btn {
     padding: 0;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    overflow: hidden;
-    background: var(--surface-muted);
+    border: none;
+    background: transparent;
     cursor: zoom-in;
-    display: inline-block;
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
   }
 
   .topic-thumb {
     display: block;
-    max-width: 240px;
-    max-height: 160px;
-    width: auto;
-    height: auto;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
+    transition: transform 0.2s ease;
+  }
+
+  .thumb-btn:hover .topic-thumb {
+    transform: scale(1.03);
   }
 
   .controls {
@@ -595,15 +622,17 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1rem;
+    align-items: stretch;
   }
 
   .topic-card {
     display: flex;
-    gap: 1rem;
-    align-items: flex-start;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
   }
 
   .topic-card.is-discussing {
@@ -612,19 +641,18 @@
   }
 
   .like-btn {
-    display: flex;
-    flex-direction: column;
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    min-width: 68px;
-    padding: 0.55rem 0.5rem;
+    gap: 0.35rem;
+    padding: 0.38rem 0.72rem;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 999px;
     background: var(--surface-muted);
     color: var(--text);
     cursor: pointer;
     transition:
       background-color 0.12s ease,
+      border-color 0.12s ease,
       transform 0.08s ease;
   }
 
@@ -638,39 +666,37 @@
   }
 
   .like-icon {
-    font-size: 1.25rem;
-    line-height: 1.1;
+    font-size: 1rem;
+    line-height: 1;
   }
 
   .like-count {
-    font-size: 1.05rem;
+    font-size: 0.95rem;
     font-weight: 700;
     color: var(--primary);
   }
 
-  .like-label {
-    font-size: 0.7rem;
-    color: var(--text-muted);
-  }
-
   .topic-body {
     flex: 1;
+    display: flex;
+    flex-direction: column;
     min-width: 0;
+    padding: 1.05rem 1.1rem;
   }
 
   .topic-meta {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    font-size: 0.82rem;
+    gap: 0.45rem;
+    font-size: 0.8rem;
     color: var(--text-muted);
-    margin-bottom: 0.35rem;
+    margin-bottom: 0.45rem;
   }
 
   .status-pill {
     font-weight: 700;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     padding: 0.15rem 0.55rem;
     border-radius: 999px;
   }
@@ -691,8 +717,9 @@
   }
 
   .topic-title {
-    margin: 0 0 0.35rem;
-    font-size: 1.12rem;
+    margin: 0 0 0.45rem;
+    font-size: 1.08rem;
+    line-height: 1.4;
   }
 
   .topic-title a {
@@ -704,41 +731,56 @@
   }
 
   .topic-desc {
-    margin: 0 0 0.75rem;
+    margin: 0 0 0.9rem;
     color: var(--text-muted);
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     white-space: pre-wrap;
+    display: -webkit-box;
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   .topic-footer {
+    margin-top: auto;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--border);
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 0.65rem;
   }
 
+  .footer-primary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
   .comment-link {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     font-weight: 600;
   }
 
   .topic-actions {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 0.45rem;
   }
 
   .topic-actions select {
-    padding: 0.3rem 0.55rem;
+    flex: 1;
+    padding: 0.32rem 0.55rem;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--surface);
-    font-size: 0.85rem;
+    font-size: 0.84rem;
   }
 
   .btn-sm {
-    padding: 0.3rem 0.65rem;
+    padding: 0.32rem 0.65rem;
     font-size: 0.82rem;
   }
 
@@ -747,8 +789,8 @@
       grid-template-columns: 1fr;
     }
 
-    .topic-card {
-      gap: 0.75rem;
+    .topic-list {
+      grid-template-columns: 1fr;
     }
   }
 </style>

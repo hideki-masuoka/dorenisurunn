@@ -12,6 +12,7 @@
   import { STATUS_LABELS, formatDateTime } from '../lib/topicHelpers';
   import type { Comment, Theme, Topic, TopicStatus } from '../types';
   import ImageLightboxModal from './ImageLightboxModal.svelte';
+  import TopicEditModal from './TopicEditModal.svelte';
 
   interface Props {
     initialTheme: Theme;
@@ -31,6 +32,7 @@
   let submitting = $state(false);
   let errorMessage = $state('');
   let lightboxOpen = $state(false);
+  let editingOpen = $state(false);
   let detailGeneration = 0;
 
   async function refreshDetail(): Promise<void> {
@@ -186,6 +188,9 @@
       </select>
 
       {#if topic.isOwner}
+        <button type="button" class="btn btn-secondary" onclick={() => (editingOpen = true)}>
+          編集
+        </button>
         <button type="button" class="btn btn-danger" onclick={handleDeleteTopic}>
           この話題を削除
         </button>
@@ -261,6 +266,15 @@
     onClose={() => (lightboxOpen = false)}
   />
 {/if}
+
+<TopicEditModal
+  topic={editingOpen ? topic : null}
+  onClose={() => (editingOpen = false)}
+  onSaved={(updated) => {
+    detailGeneration++;
+    topic = updated;
+  }}
+/>
 
 <style>
   .top-nav {
