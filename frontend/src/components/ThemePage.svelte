@@ -10,6 +10,14 @@
   import { getNickname, recordRecentTheme, saveNickname } from '../lib/storage';
   import { compressImageFile } from '../lib/imageProcessor';
   import {
+    buildShareUrl,
+    buildTopicLink,
+    generateQrDataUrl,
+    readInitialProjectorMode,
+    splitFocusedTopics,
+    syncProjectorQueryParam,
+  } from '../lib/projector';
+  import {
     STATUS_LABELS,
     filterAndSortTopics,
     formatDateTime,
@@ -33,6 +41,9 @@
   let statusFilter = $state<StatusFilter>('all');
   let sortOrder = $state<SortOrder>('likes');
   let qrOpen = $state(false);
+  let projectorMode = $state(readInitialProjectorMode());
+  let projectorColumns = $state<3 | 4 | 5>(3);
+  let miniQrDataUrl = $state('');
   let refreshing = $state(false);
 
   let newTitle = $state('');
@@ -49,9 +60,42 @@
   let boardGeneration = 0;
 
   let shareUrl = $derived(
-    typeof window !== 'undefined' ? window.location.href : `/themes/${theme.id}`,
+    buildShareUrl(typeof window !== 'undefined' ? window.location.href : `/themes/${theme.id}`),
   );
   let visibleTopics = $derived(filterAndSortTopics(topics, statusFilter, sortOrder));
+  let topicGroups = $derived(
+    projectorMode
+      ? splitFocusedTopics(visibleTopics)
+      : { focused: [] as Topic[], others: visibleTopics },
+  );
+
+  $effect(() => {
+    if (!projectorMode || !shareUrl) {
+      return;
+    }
+
+    let cancelled = false;
+    generateQrDataUrl(shareUrl, 120)
+      .then((dataUrl) => {
+        if (!cancelled) {
+          miniQrDataUrl = dataUrl;
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          miniQrDataUrl = '';
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  function toggleProjectorMode(): void {
+    projectorMode = !projectorMode;
+    syncProjectorQueryParam(projectorMode);
+  }
 
   async function refreshBoard(): Promise<void> {
     const gen = ++boardGeneration;
@@ -183,10 +227,20 @@
   }
 </script>
 
-<main class="container container-wide">
+<main class="container container-wide" class:projector-mode={projectorMode}>
   <nav class="top-nav">
     <a href="/">← トップへ戻る</a>
     <div class="nav-actions">
+      <button
+        type="button"
+        class="btn"
+        class:btn-primary={projectorMode}
+        class:btn-secondary={!projectorMode}
+        aria-pressed={projectorMode}
+        onclick={toggleProjectorMode}
+      >
+        {projectorMode ? '📺 通常表示に戻す' : '📺 プロジェクタ表示'}
+      </button>
       <button type="button" class="btn btn-secondary" onclick={refreshBoard} disabled={refreshing}>
         {refreshing ? '更新中...' : '最新に更新'}
       </button>
@@ -196,12 +250,26 @@
     </div>
   </nav>
 
-  <header class="card theme-header">
-    <h1>{theme.title}</h1>
-    {#if theme.description}
-      <p class="theme-desc">{theme.description}</p>
+  <header class="card theme-header" class:theme-header-projector={projectorMode}>
+    <div class="theme-header-main">
+      <h1>{theme.title}</h1>
+      {#if theme.description}
+        <p class="theme-desc">{theme.description}</p>
+      {/if}
+      <p class="poll-note">8秒ごとに自動更新中・イイネは何回でも押せます</p>
+    </div>
+
+    {#if projectorMode && miniQrDataUrl}
+      <button
+        type="button"
+        class="mini-qr-btn"
+        onclick={() => (qrOpen = true)}
+        aria-label="参加用QRコードを拡大表示"
+      >
+        <img src={miniQrDataUrl} alt="参加用QRコード" width="108" height="108" />
+        <span>スキャンして参加</span>
+      </button>
     {/if}
-    <p class="poll-note">8秒ごとに自動更新中・イイネは何回でも押せます</p>
   </header>
 
   <section class="controls">
@@ -220,207 +288,244 @@
       {/each}
     </div>
 
-    <div class="sort-box">
-      <label for="sort-select">並び順:</label>
-      <select id="sort-select" bind:value={sortOrder}>
-        <option value="likes">イイネが多い順</option>
-        <option value="newest">新着順</option>
-      </select>
+    <div class="right-controls">
+      {#if projectorMode}
+        <div class="col-switcher" role="group" aria-label="プロジェクタ表示の列数">
+          <span class="col-label">列数:</span>
+          {#each [3, 4, 5] as const as cols (cols)}
+            <button
+              type="button"
+              class="col-btn"
+              class:active={projectorColumns === cols}
+              aria-pressed={projectorColumns === cols}
+              onclick={() => (projectorColumns = cols)}
+            >
+              {cols}列
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      <div class="sort-box">
+        <label for="sort-select">並び順:</label>
+        <select id="sort-select" bind:value={sortOrder}>
+          <option value="likes">イイネが多い順</option>
+          <option value="newest">新着順</option>
+        </select>
+      </div>
     </div>
   </section>
+
+  {#snippet topicCard(topic: Topic, focused: boolean)}
+    <li
+      class="card topic-card"
+      class:is-discussing={topic.status === 'discussing'}
+      class:focused-card={focused}
+    >
+      {#if topic.imageUrl}
+        <div class="topic-thumb-wrap">
+          <button
+            type="button"
+            class="thumb-btn"
+            onclick={() =>
+              (lightboxImage = { src: topic.imageUrl!, alt: `${topic.title} の添付画像` })}
+            aria-label={`${topic.title} の画像を拡大表示`}
+          >
+            <img
+              src={topic.imageUrl}
+              alt={`${topic.title} の添付画像`}
+              class="topic-thumb"
+              loading="lazy"
+            />
+          </button>
+        </div>
+      {/if}
+
+      <div class="topic-body">
+        <div class="topic-meta">
+          <span class={`status-pill status-${topic.status}`}>
+            {STATUS_LABELS[topic.status]}
+          </span>
+          <span class="author">{topic.authorName || '匿名'}</span>
+          <span class="date">{formatDateTime(topic.createdAt)}</span>
+        </div>
+
+        <h3 class="topic-title">
+          <a href={buildTopicLink(theme.id, topic.id, projectorMode)}>
+            {topic.title}
+          </a>
+        </h3>
+
+        {#if topic.description}
+          <p class="topic-desc">{topic.description}</p>
+        {/if}
+
+        <div class="topic-footer">
+          <div class="footer-primary">
+            <button
+              type="button"
+              class="like-btn"
+              onclick={() => handleLike(topic.id)}
+              aria-label={`${topic.title} にイイネする（現在 ${topic.likesCount} 件）`}
+            >
+              <span class="like-icon" aria-hidden="true">👏</span>
+              <span class="like-count">{topic.likesCount}</span>
+            </button>
+
+            <a class="comment-link" href={buildTopicLink(theme.id, topic.id, projectorMode)}>
+              💬 {topic.commentsCount} 詳細
+            </a>
+          </div>
+
+          <div class="topic-actions">
+            <select
+              aria-label={`${topic.title} のステータス`}
+              value={topic.status}
+              onchange={(e) =>
+                handleStatusChange(
+                  topic.id,
+                  (e.currentTarget as HTMLSelectElement).value as TopicStatus,
+                )}
+            >
+              <option value="pending">未議論</option>
+              <option value="discussing">話し中</option>
+              <option value="done">完了</option>
+            </select>
+
+            {#if topic.isOwner && !projectorMode}
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                onclick={() => (editingTopic = topic)}
+              >
+                編集
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger btn-sm"
+                onclick={() => handleDelete(topic.id)}
+              >
+                削除
+              </button>
+            {/if}
+          </div>
+        </div>
+      </div>
+    </li>
+  {/snippet}
 
   {#if visibleTopics.length === 0}
     <div class="card empty-state">
       <p>表示できる話題がまだありません。最初の話題を追加してみましょう！</p>
     </div>
   {:else}
-    <ul class="topic-list">
-      {#each visibleTopics as topic (topic.id)}
-        <li class="card topic-card" class:is-discussing={topic.status === 'discussing'}>
-          {#if topic.imageUrl}
-            <div class="topic-thumb-wrap">
-              <button
-                type="button"
-                class="thumb-btn"
-                onclick={() =>
-                  (lightboxImage = { src: topic.imageUrl!, alt: `${topic.title} の添付画像` })}
-                aria-label={`${topic.title} の画像を拡大表示`}
-              >
-                <img
-                  src={topic.imageUrl}
-                  alt={`${topic.title} の添付画像`}
-                  class="topic-thumb"
-                  loading="lazy"
-                />
+    {#if projectorMode && topicGroups.focused.length > 0}
+      <section class="focused-section" aria-label="いま話している話題">
+        <h2 class="focused-heading">🎤 いま話している話題</h2>
+        <ul class="focused-list">
+          {#each topicGroups.focused as topic (topic.id)}
+            {@render topicCard(topic, true)}
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    {#if topicGroups.others.length > 0}
+      <ul class="topic-list" style:--projector-cols={projectorColumns}>
+        {#each topicGroups.others as topic (topic.id)}
+          {@render topicCard(topic, false)}
+        {/each}
+      </ul>
+    {/if}
+  {/if}
+
+  {#if !projectorMode}
+    <section class="card composer">
+      <h2>話題を追加する</h2>
+      {#if errorMessage}
+        <div class="error-banner" role="alert">{errorMessage}</div>
+      {/if}
+      <form onsubmit={handleAddTopic}>
+        <div class="field">
+          <label for="topic-title">話題のタイトル *</label>
+          <input
+            id="topic-title"
+            type="text"
+            maxlength="120"
+            placeholder="話したい話題を入力..."
+            bind:value={newTitle}
+            required
+          />
+        </div>
+
+        <div class="composer-row">
+          <div class="field">
+            <label for="topic-desc">詳細メモ（任意）</label>
+            <textarea
+              id="topic-desc"
+              rows="2"
+              maxlength="1000"
+              placeholder="背景や聞きたいことなど"
+              bind:value={newDescription}
+            ></textarea>
+          </div>
+
+          <div class="field author-field">
+            <label for="topic-author">ニックネーム（任意）</label>
+            <input
+              id="topic-author"
+              type="text"
+              maxlength="40"
+              placeholder="匿名"
+              bind:value={newAuthorName}
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="topic-image">画像（任意・1枚まで）</label>
+          <div
+            class="drop-zone"
+            class:dragging={isDraggingImage}
+            role="region"
+            aria-label="画像アップロード領域"
+            ondragover={(e) => {
+              e.preventDefault();
+              isDraggingImage = true;
+            }}
+            ondragleave={() => (isDraggingImage = false)}
+            ondrop={handleDrop}
+          >
+            <input
+              bind:this={fileInputEl}
+              id="topic-image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              onchange={handleFileChange}
+            />
+            <p class="drop-hint">
+              {imageProcessing
+                ? '画像を圧縮中...'
+                : '画像ファイルを選択、またはここにドラッグ＆ドロップ'}
+            </p>
+          </div>
+
+          {#if newImageDataUrl}
+            <div class="preview-box">
+              <img src={newImageDataUrl} alt="添付画像のプレビュー" class="preview-img" />
+              <button type="button" class="btn btn-secondary btn-sm" onclick={clearSelectedImage}>
+                画像を取り消す
               </button>
             </div>
           {/if}
+        </div>
 
-          <div class="topic-body">
-            <div class="topic-meta">
-              <span class={`status-pill status-${topic.status}`}>
-                {STATUS_LABELS[topic.status]}
-              </span>
-              <span class="author">{topic.authorName || '匿名'}</span>
-              <span class="date">{formatDateTime(topic.createdAt)}</span>
-            </div>
-
-            <h3 class="topic-title">
-              <a
-                href={`/themes/${encodeURIComponent(theme.id)}/topics/${encodeURIComponent(topic.id)}`}
-              >
-                {topic.title}
-              </a>
-            </h3>
-
-            {#if topic.description}
-              <p class="topic-desc">{topic.description}</p>
-            {/if}
-
-            <div class="topic-footer">
-              <div class="footer-primary">
-                <button
-                  type="button"
-                  class="like-btn"
-                  onclick={() => handleLike(topic.id)}
-                  aria-label={`${topic.title} にイイネする（現在 ${topic.likesCount} 件）`}
-                >
-                  <span class="like-icon" aria-hidden="true">👏</span>
-                  <span class="like-count">{topic.likesCount}</span>
-                </button>
-
-                <a
-                  class="comment-link"
-                  href={`/themes/${encodeURIComponent(theme.id)}/topics/${encodeURIComponent(topic.id)}`}
-                >
-                  💬 {topic.commentsCount} 詳細
-                </a>
-              </div>
-
-              <div class="topic-actions">
-                <select
-                  aria-label={`${topic.title} のステータス`}
-                  value={topic.status}
-                  onchange={(e) =>
-                    handleStatusChange(
-                      topic.id,
-                      (e.currentTarget as HTMLSelectElement).value as TopicStatus,
-                    )}
-                >
-                  <option value="pending">未議論</option>
-                  <option value="discussing">話し中</option>
-                  <option value="done">完了</option>
-                </select>
-
-                {#if topic.isOwner}
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    onclick={() => (editingTopic = topic)}
-                  >
-                    編集
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-sm"
-                    onclick={() => handleDelete(topic.id)}
-                  >
-                    削除
-                  </button>
-                {/if}
-              </div>
-            </div>
-          </div>
-        </li>
-      {/each}
-    </ul>
+        <button type="submit" class="btn btn-primary" disabled={submitting || imageProcessing}>
+          {submitting ? '追加中...' : '話題を追加'}
+        </button>
+      </form>
+    </section>
   {/if}
-
-  <section class="card composer">
-    <h2>話題を追加する</h2>
-    {#if errorMessage}
-      <div class="error-banner" role="alert">{errorMessage}</div>
-    {/if}
-    <form onsubmit={handleAddTopic}>
-      <div class="field">
-        <label for="topic-title">話題のタイトル *</label>
-        <input
-          id="topic-title"
-          type="text"
-          maxlength="120"
-          placeholder="話したい話題を入力..."
-          bind:value={newTitle}
-          required
-        />
-      </div>
-
-      <div class="composer-row">
-        <div class="field">
-          <label for="topic-desc">詳細メモ（任意）</label>
-          <textarea
-            id="topic-desc"
-            rows="2"
-            maxlength="1000"
-            placeholder="背景や聞きたいことなど"
-            bind:value={newDescription}
-          ></textarea>
-        </div>
-
-        <div class="field author-field">
-          <label for="topic-author">ニックネーム（任意）</label>
-          <input
-            id="topic-author"
-            type="text"
-            maxlength="40"
-            placeholder="匿名"
-            bind:value={newAuthorName}
-          />
-        </div>
-      </div>
-
-      <div class="field">
-        <label for="topic-image">画像（任意・1枚まで）</label>
-        <div
-          class="drop-zone"
-          class:dragging={isDraggingImage}
-          role="region"
-          aria-label="画像アップロード領域"
-          ondragover={(e) => {
-            e.preventDefault();
-            isDraggingImage = true;
-          }}
-          ondragleave={() => (isDraggingImage = false)}
-          ondrop={handleDrop}
-        >
-          <input
-            bind:this={fileInputEl}
-            id="topic-image"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            onchange={handleFileChange}
-          />
-          <p class="drop-hint">
-            {imageProcessing
-              ? '画像を圧縮中...'
-              : '画像ファイルを選択、またはここにドラッグ＆ドロップ'}
-          </p>
-        </div>
-
-        {#if newImageDataUrl}
-          <div class="preview-box">
-            <img src={newImageDataUrl} alt="添付画像のプレビュー" class="preview-img" />
-            <button type="button" class="btn btn-secondary btn-sm" onclick={clearSelectedImage}>
-              画像を取り消す
-            </button>
-          </div>
-        {/if}
-      </div>
-
-      <button type="submit" class="btn btn-primary" disabled={submitting || imageProcessing}>
-        {submitting ? '追加中...' : '話題を追加'}
-      </button>
-    </form>
-  </section>
 </main>
 
 <QrShareModal
@@ -605,6 +710,41 @@
     font-size: 0.9rem;
   }
 
+  .right-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .col-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .col-label {
+    font-size: 0.9rem;
+    margin-right: 0.15rem;
+  }
+
+  .col-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    border-radius: 6px;
+    padding: 0.28rem 0.6rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .col-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+  }
+
   .sort-box select {
     padding: 0.35rem 0.6rem;
     border: 1px solid var(--border);
@@ -784,12 +924,168 @@
     font-size: 0.82rem;
   }
 
+  /* プロジェクタモード */
+  .projector-mode {
+    max-width: none;
+    width: 100%;
+    padding-inline: clamp(1rem, 2.5vw, 2.5rem);
+  }
+
+  .theme-header-projector {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1.5rem;
+    border-width: 2px;
+    border-color: #94a3b8;
+  }
+
+  .theme-header-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .projector-mode .theme-header h1 {
+    font-size: 2rem;
+    color: #0f172a;
+  }
+
+  .projector-mode .theme-desc {
+    font-size: 1.15rem;
+    color: #1e293b;
+  }
+
+  .mini-qr-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.5rem;
+    border: 2px solid #94a3b8;
+    border-radius: 12px;
+    background: #ffffff;
+    cursor: zoom-in;
+    flex-shrink: 0;
+  }
+
+  .mini-qr-btn span {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .focused-section {
+    margin-bottom: 1.5rem;
+  }
+
+  .focused-heading {
+    margin: 0 0 0.65rem;
+    font-size: 1.2rem;
+    color: #92400e;
+  }
+
+  .focused-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .focused-card {
+    flex-direction: row;
+    border: 3px solid var(--accent);
+    box-shadow: 0 6px 20px rgba(217, 119, 6, 0.16);
+  }
+
+  .focused-card .topic-thumb-wrap {
+    width: 38%;
+    max-width: 520px;
+    flex-shrink: 0;
+    border-bottom: none;
+    border-right: 1px solid var(--border);
+  }
+
+  .focused-card .thumb-btn {
+    height: 100%;
+    min-height: 220px;
+  }
+
+  .focused-card .topic-body {
+    padding: 1.4rem 1.6rem;
+  }
+
+  .focused-card .topic-title {
+    font-size: 1.6rem;
+  }
+
+  .focused-card .topic-desc {
+    font-size: 1.12rem;
+    line-clamp: 5;
+    -webkit-line-clamp: 5;
+    color: #1e293b;
+  }
+
+  .projector-mode .topic-list {
+    grid-template-columns: repeat(var(--projector-cols, 3), minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+
+  .projector-mode .topic-card {
+    border-width: 2px;
+    border-color: #94a3b8;
+  }
+
+  .projector-mode .topic-title {
+    font-size: 1.28rem;
+  }
+
+  .projector-mode .topic-desc {
+    font-size: 1.02rem;
+    color: #1e293b;
+  }
+
+  .projector-mode .like-btn {
+    padding: 0.45rem 0.9rem;
+    border-width: 2px;
+  }
+
+  .projector-mode .like-count {
+    font-size: 1.18rem;
+  }
+
+  @media (max-width: 1024px) {
+    .projector-mode .topic-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 768px) {
+    .focused-card {
+      flex-direction: column;
+    }
+
+    .focused-card .topic-thumb-wrap {
+      width: 100%;
+      max-width: none;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .theme-header-projector {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+
   @media (max-width: 640px) {
     .composer-row {
       grid-template-columns: 1fr;
     }
 
-    .topic-list {
+    .topic-list,
+    .projector-mode .topic-list {
       grid-template-columns: 1fr;
     }
   }

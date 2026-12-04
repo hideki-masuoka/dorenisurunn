@@ -1,5 +1,5 @@
 <script lang="ts">
-  import QRCode from 'qrcode';
+  import { generateQrDataUrl } from '../lib/projector';
 
   interface Props {
     open: boolean;
@@ -18,10 +18,10 @@
     }
 
     let cancelled = false;
-    QRCode.toString(url, { type: 'svg', margin: 2, width: 220 })
-      .then((svg) => {
+    generateQrDataUrl(url, 220)
+      .then((dataUrl) => {
         if (!cancelled) {
-          qrDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+          qrDataUrl = dataUrl;
         }
       })
       .catch(() => {

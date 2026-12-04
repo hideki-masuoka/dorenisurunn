@@ -124,4 +124,29 @@ describe('ThemePage', () => {
     await fireEvent.click(thumbBtn);
     expect(screen.getByRole('dialog', { name: /拡大表示/ })).toBeInTheDocument();
   });
+
+  it('toggles projector mode with focused discussing section and hides composer', async () => {
+    render(ThemePage, { props: { initialTheme: theme, initialTopics: topics } });
+
+    expect(screen.getByText('話題を追加する')).toBeInTheDocument();
+
+    const projectorBtn = screen.getByRole('button', { name: /プロジェクタ表示/ });
+    await fireEvent.click(projectorBtn);
+
+    expect(screen.getByRole('region', { name: 'いま話している話題' })).toBeInTheDocument();
+    expect(screen.queryByText('話題を追加する')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '削除' })).not.toBeInTheDocument();
+    expect(window.location.search).toContain('projector=1');
+
+    // 列数を3, 4, 5で切り替え可能
+    const col4Btn = screen.getByRole('button', { name: '4列' });
+    await fireEvent.click(col4Btn);
+    expect(col4Btn).toHaveAttribute('aria-pressed', 'true');
+    const topicList = screen.getByText('自分の話題').closest('ul');
+    expect(topicList).toHaveStyle('--projector-cols: 4');
+
+    await fireEvent.click(screen.getByRole('button', { name: /通常表示に戻す/ }));
+    expect(screen.getByText('話題を追加する')).toBeInTheDocument();
+    expect(window.location.search).not.toContain('projector=1');
+  });
 });

@@ -9,6 +9,11 @@
     updateTopicStatus,
   } from '../lib/api';
   import { getNickname, saveNickname } from '../lib/storage';
+  import {
+    buildThemeLink,
+    readInitialProjectorMode,
+    syncProjectorQueryParam,
+  } from '../lib/projector';
   import { STATUS_LABELS, formatDateTime } from '../lib/topicHelpers';
   import type { Comment, Theme, Topic, TopicStatus } from '../types';
   import ImageLightboxModal from './ImageLightboxModal.svelte';
@@ -26,6 +31,12 @@
   let topic = $state<Topic>(untrack(() => initialTopic));
   let comments = $state<Comment[]>(untrack(() => initialComments));
   let refreshing = $state(false);
+  let projectorMode = $state(readInitialProjectorMode());
+
+  function toggleProjectorMode(): void {
+    projectorMode = !projectorMode;
+    syncProjectorQueryParam(projectorMode);
+  }
 
   let commentBody = $state('');
   let authorName = $state(getNickname());
@@ -133,129 +144,145 @@
   }
 </script>
 
-<main class="container">
+<main class="container" class:projector-mode={projectorMode}>
   <nav class="top-nav">
-    <a href={`/themes/${encodeURIComponent(theme.id)}`}>← {theme.title} の一覧へ戻る</a>
-    <button type="button" class="btn btn-secondary" onclick={refreshDetail} disabled={refreshing}>
-      {refreshing ? '更新中...' : '最新に更新'}
-    </button>
+    <a href={buildThemeLink(theme.id, projectorMode)}>← {theme.title} の一覧へ戻る</a>
+    <div class="nav-actions">
+      <button
+        type="button"
+        class="btn"
+        class:btn-primary={projectorMode}
+        class:btn-secondary={!projectorMode}
+        aria-pressed={projectorMode}
+        onclick={toggleProjectorMode}
+      >
+        {projectorMode ? '📺 通常表示に戻す' : '📺 プロジェクタ表示'}
+      </button>
+      <button type="button" class="btn btn-secondary" onclick={refreshDetail} disabled={refreshing}>
+        {refreshing ? '更新中...' : '最新に更新'}
+      </button>
+    </div>
   </nav>
 
   {#if errorMessage}
     <div class="error-banner" role="alert">{errorMessage}</div>
   {/if}
 
-  <article class="card detail-card">
-    <div class="detail-meta">
-      <span class={`status-pill status-${topic.status}`}>{STATUS_LABELS[topic.status]}</span>
-      <span>投稿者: {topic.authorName || '匿名'}</span>
-      <span>{formatDateTime(topic.createdAt)}</span>
-    </div>
-
-    <h1>{topic.title}</h1>
-
-    {#if topic.description}
-      <p class="detail-desc">{topic.description}</p>
-    {/if}
-
-    {#if topic.imageUrl}
-      <div class="detail-image-wrap">
-        <button
-          type="button"
-          class="detail-image-btn"
-          onclick={() => (lightboxOpen = true)}
-          aria-label="画像を拡大表示"
-        >
-          <img src={topic.imageUrl} alt={`${topic.title} の添付画像`} class="detail-image" />
-        </button>
+  <div class="detail-layout">
+    <article class="card detail-card">
+      <div class="detail-meta">
+        <span class={`status-pill status-${topic.status}`}>{STATUS_LABELS[topic.status]}</span>
+        <span>投稿者: {topic.authorName || '匿名'}</span>
+        <span>{formatDateTime(topic.createdAt)}</span>
       </div>
-    {/if}
 
-    <div class="detail-actions">
-      <button type="button" class="btn btn-primary" onclick={handleLike}>
-        👏 イイネ ({topic.likesCount})
-      </button>
+      <h1>{topic.title}</h1>
 
-      <select
-        aria-label="ステータスを変更"
-        value={topic.status}
-        onchange={(e) =>
-          handleStatusChange((e.currentTarget as HTMLSelectElement).value as TopicStatus)}
-      >
-        <option value="pending">未議論</option>
-        <option value="discussing">話し中</option>
-        <option value="done">完了</option>
-      </select>
-
-      {#if topic.isOwner}
-        <button type="button" class="btn btn-secondary" onclick={() => (editingOpen = true)}>
-          編集
-        </button>
-        <button type="button" class="btn btn-danger" onclick={handleDeleteTopic}>
-          この話題を削除
-        </button>
+      {#if topic.description}
+        <p class="detail-desc">{topic.description}</p>
       {/if}
-    </div>
-  </article>
 
-  <section class="card comments-section">
-    <h2>コメント ({comments.length})</h2>
+      {#if topic.imageUrl}
+        <div class="detail-image-wrap">
+          <button
+            type="button"
+            class="detail-image-btn"
+            onclick={() => (lightboxOpen = true)}
+            aria-label="画像を拡大表示"
+          >
+            <img src={topic.imageUrl} alt={`${topic.title} の添付画像`} class="detail-image" />
+          </button>
+        </div>
+      {/if}
 
-    {#if comments.length === 0}
-      <p class="empty-comments">まだコメントはありません。感想や質問を書いてみましょう！</p>
-    {:else}
-      <ul class="comment-list">
-        {#each comments as comment (comment.id)}
-          <li class="comment-item">
-            <div class="comment-head">
-              <strong>{comment.authorName || '匿名'}</strong>
-              <span class="comment-date">{formatDateTime(comment.createdAt)}</span>
-              {#if comment.isOwner}
-                <button
-                  type="button"
-                  class="btn btn-danger btn-xs"
-                  onclick={() => handleDeleteComment(comment.id)}
-                >
-                  削除
-                </button>
-              {/if}
-            </div>
-            <p class="comment-body">{comment.body}</p>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+      <div class="detail-actions">
+        <button type="button" class="btn btn-primary" onclick={handleLike}>
+          👏 イイネ ({topic.likesCount})
+        </button>
 
-    <form class="comment-form" onsubmit={handleAddComment}>
-      <h3>コメントを投稿する</h3>
-      <div class="field">
-        <label for="comment-body">コメント *</label>
-        <textarea
-          id="comment-body"
-          rows="3"
-          maxlength="1000"
-          placeholder="コメントを入力..."
-          bind:value={commentBody}
-          required
-        ></textarea>
+        <select
+          aria-label="ステータスを変更"
+          value={topic.status}
+          onchange={(e) =>
+            handleStatusChange((e.currentTarget as HTMLSelectElement).value as TopicStatus)}
+        >
+          <option value="pending">未議論</option>
+          <option value="discussing">話し中</option>
+          <option value="done">完了</option>
+        </select>
+
+        {#if topic.isOwner && !projectorMode}
+          <button type="button" class="btn btn-secondary" onclick={() => (editingOpen = true)}>
+            編集
+          </button>
+          <button type="button" class="btn btn-danger" onclick={handleDeleteTopic}>
+            この話題を削除
+          </button>
+        {/if}
       </div>
+    </article>
 
-      <div class="field author-field">
-        <label for="comment-author">ニックネーム（任意）</label>
-        <input
-          id="comment-author"
-          type="text"
-          maxlength="40"
-          placeholder="匿名"
-          bind:value={authorName}
-        />
-      </div>
+    <section class="card comments-section">
+      <h2>コメント ({comments.length})</h2>
 
-      <button type="submit" class="btn btn-primary" disabled={submitting}>
-        {submitting ? '投稿中...' : 'コメントを投稿'}
-      </button>
-    </form>
-  </section>
+      {#if comments.length === 0}
+        <p class="empty-comments">まだコメントはありません。感想や質問を書いてみましょう！</p>
+      {:else}
+        <ul class="comment-list">
+          {#each comments as comment (comment.id)}
+            <li class="comment-item">
+              <div class="comment-head">
+                <strong>{comment.authorName || '匿名'}</strong>
+                <span class="comment-date">{formatDateTime(comment.createdAt)}</span>
+                {#if comment.isOwner && !projectorMode}
+                  <button
+                    type="button"
+                    class="btn btn-danger btn-xs"
+                    onclick={() => handleDeleteComment(comment.id)}
+                  >
+                    削除
+                  </button>
+                {/if}
+              </div>
+              <p class="comment-body">{comment.body}</p>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      {#if !projectorMode}
+        <form class="comment-form" onsubmit={handleAddComment}>
+          <h3>コメントを投稿する</h3>
+          <div class="field">
+            <label for="comment-body">コメント *</label>
+            <textarea
+              id="comment-body"
+              rows="3"
+              maxlength="1000"
+              placeholder="コメントを入力..."
+              bind:value={commentBody}
+              required
+            ></textarea>
+          </div>
+
+          <div class="field author-field">
+            <label for="comment-author">ニックネーム（任意）</label>
+            <input
+              id="comment-author"
+              type="text"
+              maxlength="40"
+              placeholder="匿名"
+              bind:value={authorName}
+            />
+          </div>
+
+          <button type="submit" class="btn btn-primary" disabled={submitting}>
+            {submitting ? '投稿中...' : 'コメントを投稿'}
+          </button>
+        </form>
+      {/if}
+    </section>
+  </div>
 </main>
 
 {#if topic.imageUrl}
@@ -427,5 +454,51 @@
 
   .author-field {
     max-width: 260px;
+  }
+
+  .nav-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .projector-mode {
+    max-width: none;
+    width: 100%;
+    padding-inline: clamp(1rem, 3vw, 3rem);
+  }
+
+  @media (min-width: 1024px) {
+    .projector-mode .detail-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    .projector-mode .detail-card {
+      margin-bottom: 0;
+    }
+  }
+
+  .projector-mode .detail-card,
+  .projector-mode .comments-section {
+    border-width: 2px;
+    border-color: #94a3b8;
+  }
+
+  .projector-mode .detail-card h1 {
+    font-size: 2rem;
+    color: #0f172a;
+  }
+
+  .projector-mode .detail-desc {
+    font-size: 1.2rem;
+    color: #1e293b;
+  }
+
+  .projector-mode .comment-body {
+    font-size: 1.12rem;
+    color: #0f172a;
   }
 </style>
