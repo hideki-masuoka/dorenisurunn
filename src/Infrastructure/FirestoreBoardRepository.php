@@ -99,6 +99,9 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
             'commentsCount' => ['integerValue' => (string) $topic->commentsCount],
             'createdAt' => ['stringValue' => $topic->createdAt],
         ];
+        if ($topic->imageDataUrl !== null && $topic->imageDataUrl !== '') {
+            $fields['imageDataUrl'] = ['stringValue' => $topic->imageDataUrl];
+        }
 
         $this->createDocument('themes/' . rawurlencode($topic->themeId) . '/topics', $topic->id, $fields);
     }
@@ -405,6 +408,8 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
         $statusRaw = $this->strField($fields, 'status', TopicStatus::Pending->value);
         $status = TopicStatus::tryFrom($statusRaw) ?? TopicStatus::Pending;
 
+        $imageDataUrl = $this->strField($fields, 'imageDataUrl');
+
         return new Topic(
             id: $this->strField($fields, 'id'),
             themeId: $this->strField($fields, 'themeId', $themeId),
@@ -416,6 +421,7 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
             likesCount: $this->intField($fields, 'likesCount'),
             commentsCount: $this->intField($fields, 'commentsCount'),
             createdAt: $this->strField($fields, 'createdAt'),
+            imageDataUrl: $imageDataUrl !== '' ? $imageDataUrl : null,
         );
     }
 

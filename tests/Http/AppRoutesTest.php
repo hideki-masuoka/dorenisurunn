@@ -66,13 +66,15 @@ final class AppRoutesTest extends TestCase
         self::assertStringContainsString('LTテーマ相談', $themeHtml);
         self::assertStringContainsString('"page":"theme"', $themeHtml);
 
-        // 3. 話題投稿
+        // 3. 話題投稿（画像付き）
         $_SERVER['HTTP_X_AUTHOR_TOKEN'] = 'owner-1';
+        $rawImage = 'png-binary-content';
         $createTopicRes = json_decode(
             $this->dispatch($this->createApp(), 'POST', '/api/themes/' . $themeId . '/topics', [
                 'title' => 'PHP 8.6 どう使う？',
                 'description' => '新機能について',
                 'authorName' => 'けんじ',
+                'imageDataUrl' => 'data:image/png;base64,' . base64_encode($rawImage),
             ]),
             true,
         );
@@ -80,6 +82,11 @@ final class AppRoutesTest extends TestCase
         $topicId = $createTopicRes['topic']['id'] ?? null;
         self::assertIsString($topicId);
         self::assertTrue($createTopicRes['topic']['isOwner']);
+        self::assertSame('/api/themes/' . $themeId . '/topics/' . $topicId . '/image', $createTopicRes['topic']['imageUrl'] ?? null);
+
+        // 3.5 画像配信エンドポイント確認
+        $imageBody = $this->dispatch($this->createApp(), 'GET', '/api/themes/' . $themeId . '/topics/' . $topicId . '/image');
+        self::assertSame($rawImage, $imageBody);
 
         // 4. イイネ（拍手型）
         $likeRes = json_decode(

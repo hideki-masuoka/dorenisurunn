@@ -10,6 +10,7 @@ use App\Domain\IdGenerator;
 use App\Domain\Theme;
 use App\Domain\TokenHasher;
 use App\Domain\Topic;
+use App\Domain\TopicImage;
 use App\Domain\TopicStatus;
 use InvalidArgumentException;
 
@@ -47,6 +48,7 @@ final readonly class BoardService
      *         likesCount: int,
      *         commentsCount: int,
      *         createdAt: string,
+     *         imageUrl: ?string,
      *         isOwner: bool
      *     }>
      * }|null
@@ -75,6 +77,7 @@ final readonly class BoardService
         string $description,
         string $authorName,
         string $authorToken,
+        ?string $imageDataUrl = null,
     ): Topic {
         if ($this->repository->findTheme($themeId) === null) {
             throw new ResourceNotFoundException('指定されたテーマが見つかりません。');
@@ -84,6 +87,7 @@ final readonly class BoardService
         $cleanDesc = $this->optionalText($description, '詳細', 1000);
         $cleanAuthor = $this->optionalText($authorName, 'ニックネーム', 40);
         $cleanToken = $this->requireToken($authorToken);
+        $normalizedImage = TopicImage::normalizeOptionalDataUrl($imageDataUrl);
 
         $topic = new Topic(
             id: IdGenerator::generate(6),
@@ -96,11 +100,29 @@ final readonly class BoardService
             likesCount: 0,
             commentsCount: 0,
             createdAt: $this->nowIso(),
+            imageDataUrl: $normalizedImage,
         );
 
         $this->repository->createTopic($topic);
 
         return $topic;
+    }
+
+    /**
+     * @return array{mimeType: string, binary: string}|null
+     */
+    public function getTopicImage(string $themeId, string $topicId): ?array
+    {
+        $topic = $this->repository->findTopic($themeId, $topicId);
+        if ($topic === null || $topic->imageDataUrl === null || $topic->imageDataUrl === '') {
+            return null;
+        }
+
+        try {
+            return TopicImage::parseDataUrl($topic->imageDataUrl);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
     }
 
     public function likeTopic(string $themeId, string $topicId): ?Topic
@@ -148,6 +170,7 @@ final readonly class BoardService
      *         likesCount: int,
      *         commentsCount: int,
      *         createdAt: string,
+     *         imageUrl: ?string,
      *         isOwner: bool
      *     },
      *     comments: list<array{

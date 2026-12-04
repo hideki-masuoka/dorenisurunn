@@ -57,12 +57,14 @@ final class JsonFileBoardRepositoryTest extends TestCase
             likesCount: 0,
             commentsCount: 0,
             createdAt: '2026-12-04T00:01:00Z',
+            imageDataUrl: 'data:image/png;base64,' . base64_encode('img'),
         );
         $this->repository->createTopic($topic);
 
         $topics = $this->repository->listTopicsByTheme('t1');
         self::assertCount(1, $topics);
         self::assertSame('話題A', $topics[0]->title);
+        self::assertSame('data:image/png;base64,' . base64_encode('img'), $topics[0]->imageDataUrl);
 
         $liked1 = $this->repository->incrementTopicLikes('t1', 'top1');
         $liked2 = $this->repository->incrementTopicLikes('t1', 'top1');

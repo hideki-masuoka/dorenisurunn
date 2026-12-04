@@ -15,7 +15,7 @@ use RuntimeException;
  * ローカル開発・テスト向けの JSON ファイル永続化リポジトリ。
  *
  * @phpstan-type ThemeRecord array{id: string, title: string, description: string, createdAt: string}
- * @phpstan-type TopicRecord array{id: string, themeId: string, title: string, description: string, authorName: string, authorTokenHash: string, status: string, likesCount: int, commentsCount: int, createdAt: string}
+ * @phpstan-type TopicRecord array{id: string, themeId: string, title: string, description: string, authorName: string, authorTokenHash: string, status: string, likesCount: int, commentsCount: int, createdAt: string, imageDataUrl?: ?string}
  * @phpstan-type CommentRecord array{id: string, themeId: string, topicId: string, body: string, authorName: string, authorTokenHash: string, createdAt: string}
  * @phpstan-type BoardState array{themes: array<string, ThemeRecord>, topics: array<string, TopicRecord>, comments: array<string, CommentRecord>}
  */
@@ -87,6 +87,7 @@ final class JsonFileBoardRepository implements BoardRepositoryInterface
                 'likesCount' => $topic->likesCount,
                 'commentsCount' => $topic->commentsCount,
                 'createdAt' => $topic->createdAt,
+                'imageDataUrl' => $topic->imageDataUrl,
             ];
             return [$state, null];
         });
@@ -225,6 +226,7 @@ final class JsonFileBoardRepository implements BoardRepositoryInterface
             likesCount: $row['likesCount'],
             commentsCount: $row['commentsCount'],
             createdAt: $row['createdAt'],
+            imageDataUrl: $row['imageDataUrl'] ?? null,
         );
     }
 

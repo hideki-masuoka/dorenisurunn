@@ -131,6 +131,7 @@ final class AppFactory
                     description: self::stringParam($body, 'description'),
                     authorName: self::stringParam($body, 'authorName'),
                     authorToken: $token,
+                    imageDataUrl: self::optionalStringParam($body, 'imageDataUrl'),
                 );
             } catch (ResourceNotFoundException $e) {
                 self::jsonError($app, 404, $e->getMessage());
@@ -141,6 +142,20 @@ final class AppFactory
             }
 
             self::jsonSuccess($app, ['topic' => $topic->toPublicArray($token)], 201);
+        });
+
+        $app->route('GET /api/themes/@themeId/topics/@topicId/image', static function (string $themeId, string $topicId) use ($app, $service): void {
+            $image = $service->getTopicImage($themeId, $topicId);
+            if ($image === null) {
+                self::jsonError($app, 404, '画像が見つかりません。');
+                return;
+            }
+
+            $response = $app->response();
+            $response->header('Content-Type', $image['mimeType']);
+            $response->header('Cache-Control', 'public, max-age=86400');
+            $response->header('X-Content-Type-Options', 'nosniff');
+            $response->write($image['binary']);
         });
 
         $app->route('POST /api/themes/@themeId/topics/@topicId/likes', static function (string $themeId, string $topicId) use ($app, $service): void {
@@ -343,6 +358,15 @@ final class AppFactory
     {
         $val = $body[$key] ?? '';
         return is_string($val) ? $val : '';
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private static function optionalStringParam(array $body, string $key): ?string
+    {
+        $val = $body[$key] ?? null;
+        return is_string($val) && $val !== '' ? $val : null;
     }
 
     /**

@@ -17,6 +17,7 @@ final readonly class Topic
         public int $likesCount,
         public int $commentsCount,
         public string $createdAt,
+        public ?string $imageDataUrl = null,
     ) {}
 
     public function isOwnedBy(?string $plainToken): bool
@@ -24,8 +25,17 @@ final readonly class Topic
         return TokenHasher::matches($this->authorTokenHash, $plainToken);
     }
 
+    public function imageUrl(): ?string
+    {
+        if ($this->imageDataUrl === null || $this->imageDataUrl === '') {
+            return null;
+        }
+
+        return sprintf('/api/themes/%s/topics/%s/image', rawurlencode($this->themeId), rawurlencode($this->id));
+    }
+
     /**
-     * クライアント公開用の配列へ変換する（authorTokenHash は含めない）。
+     * クライアント公開用の配列へ変換する（authorTokenHash・imageDataUrl は含めない）。
      *
      * @return array{
      *     id: string,
@@ -37,6 +47,7 @@ final readonly class Topic
      *     likesCount: int,
      *     commentsCount: int,
      *     createdAt: string,
+     *     imageUrl: ?string,
      *     isOwner: bool
      * }
      */
@@ -52,6 +63,7 @@ final readonly class Topic
             'likesCount' => $this->likesCount,
             'commentsCount' => $this->commentsCount,
             'createdAt' => $this->createdAt,
+            'imageUrl' => $this->imageUrl(),
             'isOwner' => $this->isOwnedBy($viewerToken),
         ];
     }

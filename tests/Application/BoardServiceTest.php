@@ -82,4 +82,25 @@ final class BoardServiceTest extends TestCase
         self::assertSame('forbidden', $this->service->deleteComment($theme->id, $topic->id, $comment->id, 'wrong'));
         self::assertSame('deleted', $this->service->deleteComment($theme->id, $topic->id, $comment->id, 'comment-owner'));
     }
+
+    public function testCreateTopicWithImageAndRetrieveBinary(): void
+    {
+        $theme = $this->service->createTheme('画像テスト', '');
+        $rawImage = 'fake-jpeg-data';
+        $dataUrl = 'data:image/jpeg;base64,' . base64_encode($rawImage);
+
+        $topic = $this->service->createTopic(
+            themeId: $theme->id,
+            title: '写真付きの話題',
+            description: '',
+            authorName: '',
+            authorToken: 'owner-img',
+            imageDataUrl: $dataUrl,
+        );
+
+        $image = $this->service->getTopicImage($theme->id, $topic->id);
+        self::assertNotNull($image);
+        self::assertSame('image/jpeg', $image['mimeType']);
+        self::assertSame($rawImage, $image['binary']);
+    }
 }

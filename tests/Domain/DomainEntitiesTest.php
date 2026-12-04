@@ -8,7 +8,9 @@ use App\Domain\Comment;
 use App\Domain\Theme;
 use App\Domain\TokenHasher;
 use App\Domain\Topic;
+use App\Domain\TopicImage;
 use App\Domain\TopicStatus;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class DomainEntitiesTest extends TestCase
@@ -85,5 +87,38 @@ final class DomainEntitiesTest extends TestCase
     {
         $this->expectException(\ValueError::class);
         TopicStatus::from('invalid');
+    }
+
+    public function testTopicExposesImageUrlInsteadOfRawDataUrl(): void
+    {
+        $dataUrl = 'data:image/png;base64,' . base64_encode('fake-png-bytes');
+        $topic = new Topic(
+            id: 'topic-img',
+            themeId: 'theme-1',
+            title: '画像付き話題',
+            description: '',
+            authorName: '',
+            authorTokenHash: 'hash',
+            status: TopicStatus::Pending,
+            likesCount: 0,
+            commentsCount: 0,
+            createdAt: '2026-12-04T03:10:00Z',
+            imageDataUrl: $dataUrl,
+        );
+
+        $public = $topic->toPublicArray();
+        self::assertArrayNotHasKey('imageDataUrl', $public);
+        self::assertSame('/api/themes/theme-1/topics/topic-img/image', $public['imageUrl']);
+    }
+
+    public function testTopicImageValidatesAndDecodesAllowedMimeTypes(): void
+    {
+        $raw = 'hello-image';
+        $decoded = TopicImage::parseDataUrl('data:image/webp;base64,' . base64_encode($raw));
+        self::assertSame('image/webp', $decoded['mimeType']);
+        self::assertSame($raw, $decoded['binary']);
+
+        $this->expectException(InvalidArgumentException::class);
+        TopicImage::parseDataUrl('data:image/svg+xml;base64,' . base64_encode('<svg></svg>'));
     }
 }
