@@ -1,0 +1,35 @@
+# Git & Docs
+.git/
+.gitignore
+.dockerignore
+.gcloudignore
+README.md
+initial_spec.md
+working-docs/
+scripts/
+tmp/
+data/
+
+# Local dependencies & build artifacts (rebuilt cleanly in Dockerfile)
+node_modules/
+vendor/
+public/assets/
+
+# Tests, caches, linters, local compose
+tests/
+.phpunit.cache/
+.phpunit.result.cache
+coverage/
+compose.yaml
+phpunit.xml
+phpstan.neon
+vitest.config.ts
+eslint.config.js
+.prettierrc
+.prettierignore
+
+# Local env & OS files
+.env
+.env.local
+.DS_Store
+*.log

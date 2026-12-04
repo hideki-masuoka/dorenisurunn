@@ -15,6 +15,9 @@ FROM dunglas/frankenphp:1-php8.6-alpine AS runtime
 
 WORKDIR /app
 
+# Required PHP extensions
+RUN install-php-extensions mbstring curl
+
 # Composer dependencies (production only)
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY composer.json composer.lock ./

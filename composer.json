@@ -5,6 +5,8 @@
   "license": "MIT",
   "require": {
     "php": ">=8.5",
+    "ext-curl": "*",
+    "ext-mbstring": "*",
     "flightphp/core": "^3.13"
   },
   "require-dev": {
