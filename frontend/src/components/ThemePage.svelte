@@ -1,0 +1,587 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import {
+    createTopic,
+    deleteTopic,
+    fetchThemeBoard,
+    likeTopic,
+    updateTopicStatus,
+  } from '../lib/api';
+  import { getNickname, recordRecentTheme, saveNickname } from '../lib/storage';
+  import {
+    STATUS_LABELS,
+    filterAndSortTopics,
+    formatDateTime,
+    type SortOrder,
+    type StatusFilter,
+  } from '../lib/topicHelpers';
+  import type { Theme, Topic, TopicStatus } from '../types';
+  import QrShareModal from './QrShareModal.svelte';
+
+  interface Props {
+    initialTheme: Theme;
+    initialTopics: Topic[];
+  }
+
+  let { initialTheme, initialTopics }: Props = $props();
+
+  let theme = $state<Theme>(untrack(() => initialTheme));
+  let topics = $state<Topic[]>(untrack(() => initialTopics));
+  let statusFilter = $state<StatusFilter>('all');
+  let sortOrder = $state<SortOrder>('likes');
+  let qrOpen = $state(false);
+  let refreshing = $state(false);
+
+  let newTitle = $state('');
+  let newDescription = $state('');
+  let newAuthorName = $state(getNickname());
+  let submitting = $state(false);
+  let errorMessage = $state('');
+  let boardGeneration = 0;
+
+  let shareUrl = $derived(
+    typeof window !== 'undefined' ? window.location.href : `/themes/${theme.id}`,
+  );
+  let visibleTopics = $derived(filterAndSortTopics(topics, statusFilter, sortOrder));
+
+  async function refreshBoard(): Promise<void> {
+    const gen = ++boardGeneration;
+    refreshing = true;
+    try {
+      const data = await fetchThemeBoard(theme.id);
+      if (gen !== boardGeneration) {
+        return;
+      }
+      theme = data.theme;
+      topics = data.topics;
+    } catch {
+      // ポーリング中の瞬間エラーは無視して次回に再試行する
+    } finally {
+      if (gen === boardGeneration) {
+        refreshing = false;
+      }
+    }
+  }
+
+  onMount(() => {
+    recordRecentTheme({ id: theme.id, title: theme.title });
+    void refreshBoard();
+
+    const timer = window.setInterval(() => {
+      void refreshBoard();
+    }, 8000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  });
+
+  async function handleAddTopic(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    errorMessage = '';
+
+    if (newTitle.trim() === '') {
+      errorMessage = '話題のタイトルを入力してください。';
+      return;
+    }
+
+    submitting = true;
+    boardGeneration++;
+    try {
+      saveNickname(newAuthorName);
+      const created = await createTopic(theme.id, {
+        title: newTitle,
+        description: newDescription,
+        authorName: newAuthorName,
+      });
+      topics = [created, ...topics];
+      newTitle = '';
+      newDescription = '';
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : '話題の登録に失敗しました。';
+    } finally {
+      submitting = false;
+    }
+  }
+
+  async function handleLike(topicId: string): Promise<void> {
+    // 拍手型リアクションは即座に体感反映させる
+    boardGeneration++;
+    topics = topics.map((t) => (t.id === topicId ? { ...t, likesCount: t.likesCount + 1 } : t));
+    try {
+      const updated = await likeTopic(theme.id, topicId);
+      topics = topics.map((t) => (t.id === topicId ? updated : t));
+    } catch {
+      void refreshBoard();
+    }
+  }
+
+  async function handleStatusChange(topicId: string, nextStatus: TopicStatus): Promise<void> {
+    boardGeneration++;
+    try {
+      const updated = await updateTopicStatus(theme.id, topicId, nextStatus);
+      topics = topics.map((t) => (t.id === topicId ? updated : t));
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'ステータス更新に失敗しました。';
+    }
+  }
+
+  async function handleDelete(topicId: string): Promise<void> {
+    boardGeneration++;
+    try {
+      await deleteTopic(theme.id, topicId);
+      topics = topics.filter((t) => t.id !== topicId);
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : '削除に失敗しました。';
+    }
+  }
+</script>
+
+<main class="container">
+  <nav class="top-nav">
+    <a href="/">← トップへ戻る</a>
+    <div class="nav-actions">
+      <button type="button" class="btn btn-secondary" onclick={refreshBoard} disabled={refreshing}>
+        {refreshing ? '更新中...' : '最新に更新'}
+      </button>
+      <button type="button" class="btn btn-primary" onclick={() => (qrOpen = true)}>
+        QRコードでシェア
+      </button>
+    </div>
+  </nav>
+
+  <header class="card theme-header">
+    <h1>{theme.title}</h1>
+    {#if theme.description}
+      <p class="theme-desc">{theme.description}</p>
+    {/if}
+    <p class="poll-note">8秒ごとに自動更新中・イイネは何回でも押せます</p>
+  </header>
+
+  <section class="card composer">
+    <h2>話題を追加する</h2>
+    {#if errorMessage}
+      <div class="error-banner" role="alert">{errorMessage}</div>
+    {/if}
+    <form onsubmit={handleAddTopic}>
+      <div class="field">
+        <label for="topic-title">話題のタイトル *</label>
+        <input
+          id="topic-title"
+          type="text"
+          maxlength="120"
+          placeholder="話したい話題を入力..."
+          bind:value={newTitle}
+          required
+        />
+      </div>
+
+      <div class="composer-row">
+        <div class="field">
+          <label for="topic-desc">詳細メモ（任意）</label>
+          <textarea
+            id="topic-desc"
+            rows="2"
+            maxlength="1000"
+            placeholder="背景や聞きたいことなど"
+            bind:value={newDescription}
+          ></textarea>
+        </div>
+
+        <div class="field author-field">
+          <label for="topic-author">ニックネーム（任意）</label>
+          <input
+            id="topic-author"
+            type="text"
+            maxlength="40"
+            placeholder="匿名"
+            bind:value={newAuthorName}
+          />
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" disabled={submitting}>
+        {submitting ? '追加中...' : '話題を追加'}
+      </button>
+    </form>
+  </section>
+
+  <section class="controls">
+    <div class="filter-tabs" role="tablist" aria-label="ステータスフィルタ">
+      {#each [['all', 'すべて'], ['pending', '未議論'], ['discussing', '話し中'], ['done', '完了']] as const as [value, label] (value)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={statusFilter === value}
+          class="tab-btn"
+          class:active={statusFilter === value}
+          onclick={() => (statusFilter = value)}
+        >
+          {label}
+        </button>
+      {/each}
+    </div>
+
+    <div class="sort-box">
+      <label for="sort-select">並び順:</label>
+      <select id="sort-select" bind:value={sortOrder}>
+        <option value="likes">イイネが多い順</option>
+        <option value="newest">新着順</option>
+      </select>
+    </div>
+  </section>
+
+  {#if visibleTopics.length === 0}
+    <div class="card empty-state">
+      <p>表示できる話題がまだありません。最初の話題を追加してみましょう！</p>
+    </div>
+  {:else}
+    <ul class="topic-list">
+      {#each visibleTopics as topic (topic.id)}
+        <li class="card topic-card" class:is-discussing={topic.status === 'discussing'}>
+          <div class="like-col">
+            <button
+              type="button"
+              class="like-btn"
+              onclick={() => handleLike(topic.id)}
+              aria-label={`${topic.title} にイイネする（現在 ${topic.likesCount} 件）`}
+            >
+              <span class="like-icon" aria-hidden="true">👏</span>
+              <span class="like-count">{topic.likesCount}</span>
+              <span class="like-label">イイネ</span>
+            </button>
+          </div>
+
+          <div class="topic-body">
+            <div class="topic-meta">
+              <span class={`status-pill status-${topic.status}`}>
+                {STATUS_LABELS[topic.status]}
+              </span>
+              <span class="author">{topic.authorName || '匿名'}</span>
+              <span class="date">{formatDateTime(topic.createdAt)}</span>
+            </div>
+
+            <h3 class="topic-title">
+              <a
+                href={`/themes/${encodeURIComponent(theme.id)}/topics/${encodeURIComponent(topic.id)}`}
+              >
+                {topic.title}
+              </a>
+            </h3>
+
+            {#if topic.description}
+              <p class="topic-desc">{topic.description}</p>
+            {/if}
+
+            <div class="topic-footer">
+              <a
+                class="comment-link"
+                href={`/themes/${encodeURIComponent(theme.id)}/topics/${encodeURIComponent(topic.id)}`}
+              >
+                💬 コメント ({topic.commentsCount}) / 詳細を開く
+              </a>
+
+              <div class="topic-actions">
+                <select
+                  aria-label={`${topic.title} のステータス`}
+                  value={topic.status}
+                  onchange={(e) =>
+                    handleStatusChange(
+                      topic.id,
+                      (e.currentTarget as HTMLSelectElement).value as TopicStatus,
+                    )}
+                >
+                  <option value="pending">未議論</option>
+                  <option value="discussing">話し中</option>
+                  <option value="done">完了</option>
+                </select>
+
+                {#if topic.isOwner}
+                  <button
+                    type="button"
+                    class="btn btn-danger btn-sm"
+                    onclick={() => handleDelete(topic.id)}
+                  >
+                    削除
+                  </button>
+                {/if}
+              </div>
+            </div>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</main>
+
+<QrShareModal
+  open={qrOpen}
+  url={shareUrl}
+  themeTitle={theme.title}
+  onClose={() => (qrOpen = false)}
+/>
+
+<style>
+  .top-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .nav-actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .theme-header {
+    margin-bottom: 1rem;
+  }
+
+  .theme-header h1 {
+    margin: 0 0 0.35rem;
+    font-size: 1.5rem;
+  }
+
+  .theme-desc {
+    margin: 0 0 0.5rem;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+  }
+
+  .poll-note {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .composer {
+    margin-bottom: 1.25rem;
+  }
+
+  .composer h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.08rem;
+  }
+
+  .composer-row {
+    display: grid;
+    grid-template-columns: 1fr 220px;
+    gap: 0.75rem;
+  }
+
+  .controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .filter-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .tab-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    border-radius: 999px;
+    padding: 0.35rem 0.85rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .tab-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+  }
+
+  .sort-box {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.9rem;
+  }
+
+  .sort-box select {
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+
+  .empty-state {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 2rem 1rem;
+  }
+
+  .topic-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .topic-card {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+
+  .topic-card.is-discussing {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+
+  .like-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 68px;
+    padding: 0.55rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-muted);
+    color: var(--text);
+    cursor: pointer;
+    transition:
+      background-color 0.12s ease,
+      transform 0.08s ease;
+  }
+
+  .like-btn:hover {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+  }
+
+  .like-btn:active {
+    transform: scale(0.94);
+  }
+
+  .like-icon {
+    font-size: 1.25rem;
+    line-height: 1.1;
+  }
+
+  .like-count {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--primary);
+  }
+
+  .like-label {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+  }
+
+  .topic-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .topic-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    margin-bottom: 0.35rem;
+  }
+
+  .status-pill {
+    font-weight: 700;
+    font-size: 0.75rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+  }
+
+  .status-pending {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+
+  .status-discussing {
+    background: var(--accent-soft);
+    color: #92400e;
+  }
+
+  .status-done {
+    background: var(--done-soft);
+    color: var(--done);
+  }
+
+  .topic-title {
+    margin: 0 0 0.35rem;
+    font-size: 1.12rem;
+  }
+
+  .topic-title a {
+    color: var(--text);
+  }
+
+  .topic-title a:hover {
+    color: var(--primary);
+  }
+
+  .topic-desc {
+    margin: 0 0 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    white-space: pre-wrap;
+  }
+
+  .topic-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
+  .comment-link {
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+
+  .topic-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .topic-actions select {
+    padding: 0.3rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    font-size: 0.85rem;
+  }
+
+  .btn-sm {
+    padding: 0.3rem 0.65rem;
+    font-size: 0.82rem;
+  }
+
+  @media (max-width: 640px) {
+    .composer-row {
+      grid-template-columns: 1fr;
+    }
+
+    .topic-card {
+      gap: 0.75rem;
+    }
+  }
+</style>
