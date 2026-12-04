@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Http;
+
+use App\Http\AppFactory;
+use App\Infrastructure\JsonFileBoardRepository;
+use flight\Engine;
+use PHPUnit\Framework\TestCase;
+
+final class AppRoutesTest extends TestCase
+{
+    private string $tempFile;
+
+    protected function setUp(): void
+    {
+        $this->tempFile = sys_get_temp_dir() . '/dorenisurunn-http-' . bin2hex(random_bytes(4)) . '.json';
+    }
+
+    protected function tearDown(): void
+    {
+        if (file_exists($this->tempFile)) {
+            unlink($this->tempFile);
+        }
+        unset($_SERVER['HTTP_X_AUTHOR_TOKEN']);
+    }
+
+    public function testHealthRouteReturnsOkJson(): void
+    {
+        $app = $this->createApp();
+        $body = $this->dispatch($app, 'GET', '/health');
+
+        $decoded = json_decode($body, true);
+        self::assertIsArray($decoded);
+        self::assertSame('ok', $decoded['status'] ?? null);
+    }
+
+    public function testHomeRouteRendersHtmlWithInitialData(): void
+    {
+        $app = $this->createApp();
+        $body = $this->dispatch($app, 'GET', '/');
+
+        self::assertStringContainsString('<title>dorenisurunn', $body);
+        self::assertStringContainsString('id="initial-data"', $body);
+        self::assertStringContainsString('"page":"home"', $body);
+        self::assertStringContainsString('<div id="app"></div>', $body);
+    }
+
+    public function testThemeTopicAndCommentApiLifecycle(): void
+    {
+        // 1. テーマ作成
+        $createThemeRes = json_decode(
+            $this->dispatch($this->createApp(), 'POST', '/api/themes', [
+                'title' => 'LTテーマ相談',
+                'description' => '話したいことを募集中',
+            ]),
+            true,
+        );
+        self::assertIsArray($createThemeRes);
+        $themeId = $createThemeRes['theme']['id'] ?? null;
+        self::assertIsString($themeId);
+
+        // 2. テーマHTMLページ確認
+        $themeHtml = $this->dispatch($this->createApp(), 'GET', '/themes/' . $themeId);
+        self::assertStringContainsString('LTテーマ相談', $themeHtml);
+        self::assertStringContainsString('"page":"theme"', $themeHtml);
+
+        // 3. 話題投稿
+        $_SERVER['HTTP_X_AUTHOR_TOKEN'] = 'owner-1';
+        $createTopicRes = json_decode(
+            $this->dispatch($this->createApp(), 'POST', '/api/themes/' . $themeId . '/topics', [
+                'title' => 'PHP 8.6 どう使う？',
+                'description' => '新機能について',
+                'authorName' => 'けんじ',
+            ]),
+            true,
+        );
+        self::assertIsArray($createTopicRes);
+        $topicId = $createTopicRes['topic']['id'] ?? null;
+        self::assertIsString($topicId);
+        self::assertTrue($createTopicRes['topic']['isOwner']);
+
+        // 4. イイネ（拍手型）
+        $likeRes = json_decode(
+            $this->dispatch($this->createApp(), 'POST', '/api/themes/' . $themeId . '/topics/' . $topicId . '/likes'),
+            true,
+        );
+        self::assertIsArray($likeRes);
+        self::assertSame(1, $likeRes['topic']['likesCount'] ?? null);
+
+        // 5. ステータス変更
+        $statusRes = json_decode(
+            $this->dispatch($this->createApp(), 'PATCH', '/api/themes/' . $themeId . '/topics/' . $topicId . '/status', [
+                'status' => 'discussing',
+            ]),
+            true,
+        );
+        self::assertIsArray($statusRes);
+        self::assertSame('discussing', $statusRes['topic']['status'] ?? null);
+
+        // 6. コメント投稿 & 詳細ページHTML
+        $commentRes = json_decode(
+            $this->dispatch($this->createApp(), 'POST', '/api/themes/' . $themeId . '/topics/' . $topicId . '/comments', [
+                'body' => 'パイプ演算子が気になります',
+                'authorName' => 'あや',
+            ]),
+            true,
+        );
+        self::assertIsArray($commentRes);
+        $commentId = $commentRes['comment']['id'] ?? null;
+        self::assertIsString($commentId);
+
+        $detailHtml = $this->dispatch($this->createApp(), 'GET', '/themes/' . $themeId . '/topics/' . $topicId);
+        self::assertStringContainsString('PHP 8.6 どう使う？', $detailHtml);
+        self::assertStringContainsString('"page":"topic"', $detailHtml);
+
+        // 7. 他人のトークンでは削除不可 (403)
+        $_SERVER['HTTP_X_AUTHOR_TOKEN'] = 'other-user';
+        $forbiddenApp = $this->createApp();
+        $this->dispatch($forbiddenApp, 'DELETE', '/api/themes/' . $themeId . '/topics/' . $topicId);
+        self::assertSame(403, $forbiddenApp->response()->status());
+
+        // 8. 本人のトークンなら削除可能 (200)
+        $_SERVER['HTTP_X_AUTHOR_TOKEN'] = 'owner-1';
+        $deleteApp = $this->createApp();
+        $deleteRes = json_decode(
+            $this->dispatch($deleteApp, 'DELETE', '/api/themes/' . $themeId . '/topics/' . $topicId),
+            true,
+        );
+        self::assertSame(200, $deleteApp->response()->status());
+        self::assertTrue($deleteRes['ok'] ?? false);
+    }
+
+    private function createApp(): Engine
+    {
+        $app = AppFactory::create(
+            rootDir: dirname(__DIR__, 2),
+            devServerUrl: 'http://127.0.0.1:5173',
+            repository: new JsonFileBoardRepository($this->tempFile),
+        );
+        $app->set('flight.handle_errors', false);
+
+        return $app;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private function dispatch(Engine $app, string $method, string $url, array $body = []): string
+    {
+        $app->request()->url = $url;
+        $app->request()->method = $method;
+        $app->request()->data->setData($body);
+
+        ob_start();
+        $app->start();
+        return (string) ob_get_clean();
+    }
+}
