@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Application;
+
+use App\Application\BoardService;
+use App\Infrastructure\JsonFileBoardRepository;
+use InvalidArgumentException;
+use PHPUnit\Framework\TestCase;
+
+final class BoardServiceTest extends TestCase
+{
+    private string $tempFile;
+    private BoardService $service;
+
+    protected function setUp(): void
+    {
+        $this->tempFile = sys_get_temp_dir() . '/dorenisurunn-svc-' . bin2hex(random_bytes(4)) . '.json';
+        $this->service = new BoardService(new JsonFileBoardRepository($this->tempFile));
+    }
+
+    protected function tearDown(): void
+    {
+        if (file_exists($this->tempFile)) {
+            unlink($this->tempFile);
+        }
+    }
+
+    public function testCreateThemeValidatesTitle(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->createTheme('   ', '説明');
+    }
+
+    public function testTopicCreationLikesStatusAndOwnerOnlyDeletion(): void
+    {
+        $theme = $this->service->createTheme('懇親会トピック', '自由に話そう');
+        $topic = $this->service->createTopic(
+            themeId: $theme->id,
+            title: 'テスト駆動開発どうしてる？',
+            description: '現場の運用を聞きたい',
+            authorName: 'さとし',
+            authorToken: 'token-owner',
+        );
+
+        $board = $this->service->getThemeBoard($theme->id, 'token-owner');
+        self::assertNotNull($board);
+        self::assertCount(1, $board['topics']);
+        self::assertTrue($board['topics'][0]['isOwner']);
+
+        $liked = $this->service->likeTopic($theme->id, $topic->id);
+        self::assertNotNull($liked);
+        self::assertSame(1, $liked->likesCount);
+
+        $updated = $this->service->changeTopicStatus($theme->id, $topic->id, 'discussing');
+        self::assertNotNull($updated);
+        self::assertSame('discussing', $updated->status->value);
+
+        self::assertSame('forbidden', $this->service->deleteTopic($theme->id, $topic->id, 'other-token'));
+        self::assertSame('deleted', $this->service->deleteTopic($theme->id, $topic->id, 'token-owner'));
+        self::assertSame('not_found', $this->service->deleteTopic($theme->id, $topic->id, 'token-owner'));
+    }
+
+    public function testCommentCreationAndOwnerOnlyDeletion(): void
+    {
+        $theme = $this->service->createTheme('テーマ', '');
+        $topic = $this->service->createTopic($theme->id, '話題', '', '', 'topic-owner');
+        $comment = $this->service->createComment(
+            themeId: $theme->id,
+            topicId: $topic->id,
+            body: 'いいね！',
+            authorName: '',
+            authorToken: 'comment-owner',
+        );
+
+        $detail = $this->service->getTopicDetail($theme->id, $topic->id, 'comment-owner');
+        self::assertNotNull($detail);
+        self::assertCount(1, $detail['comments']);
+        self::assertTrue($detail['comments'][0]['isOwner']);
+
+        self::assertSame('forbidden', $this->service->deleteComment($theme->id, $topic->id, $comment->id, 'wrong'));
+        self::assertSame('deleted', $this->service->deleteComment($theme->id, $topic->id, $comment->id, 'comment-owner'));
+    }
+}
