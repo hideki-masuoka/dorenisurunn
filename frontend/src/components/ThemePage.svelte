@@ -8,6 +8,7 @@
     updateTopicStatus,
   } from '../lib/api';
   import { getNickname, recordRecentTheme, saveNickname } from '../lib/storage';
+  import { compressImageFile } from '../lib/imageProcessor';
   import {
     STATUS_LABELS,
     filterAndSortTopics,
@@ -16,6 +17,7 @@
     type StatusFilter,
   } from '../lib/topicHelpers';
   import type { Theme, Topic, TopicStatus } from '../types';
+  import ImageLightboxModal from './ImageLightboxModal.svelte';
   import QrShareModal from './QrShareModal.svelte';
 
   interface Props {
@@ -35,6 +37,11 @@
   let newTitle = $state('');
   let newDescription = $state('');
   let newAuthorName = $state(getNickname());
+  let newImageDataUrl = $state<string | null>(null);
+  let imageProcessing = $state(false);
+  let isDraggingImage = $state(false);
+  let fileInputEl: HTMLInputElement | undefined = $state();
+  let lightboxImage = $state<{ src: string; alt: string } | null>(null);
   let submitting = $state(false);
   let errorMessage = $state('');
   let boardGeneration = 0;
@@ -93,15 +100,52 @@
         title: newTitle,
         description: newDescription,
         authorName: newAuthorName,
+        imageDataUrl: newImageDataUrl,
       });
       topics = [created, ...topics];
       newTitle = '';
       newDescription = '';
+      clearSelectedImage();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : '話題の登録に失敗しました。';
     } finally {
       submitting = false;
     }
+  }
+
+  async function processSelectedFile(file: File | undefined): Promise<void> {
+    if (!file) {
+      return;
+    }
+
+    errorMessage = '';
+    imageProcessing = true;
+    try {
+      newImageDataUrl = await compressImageFile(file);
+    } catch (error) {
+      newImageDataUrl = null;
+      errorMessage = error instanceof Error ? error.message : '画像の読み込みに失敗しました。';
+    } finally {
+      imageProcessing = false;
+    }
+  }
+
+  function clearSelectedImage(): void {
+    newImageDataUrl = null;
+    if (fileInputEl) {
+      fileInputEl.value = '';
+    }
+  }
+
+  function handleFileChange(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    void processSelectedFile(input.files?.[0]);
+  }
+
+  function handleDrop(event: DragEvent): void {
+    event.preventDefault();
+    isDraggingImage = false;
+    void processSelectedFile(event.dataTransfer?.files?.[0]);
   }
 
   async function handleLike(topicId: string): Promise<void> {
@@ -200,7 +244,45 @@
         </div>
       </div>
 
-      <button type="submit" class="btn btn-primary" disabled={submitting}>
+      <div class="field">
+        <label for="topic-image">画像（任意・1枚まで）</label>
+        <div
+          class="drop-zone"
+          class:dragging={isDraggingImage}
+          role="region"
+          aria-label="画像アップロード領域"
+          ondragover={(e) => {
+            e.preventDefault();
+            isDraggingImage = true;
+          }}
+          ondragleave={() => (isDraggingImage = false)}
+          ondrop={handleDrop}
+        >
+          <input
+            bind:this={fileInputEl}
+            id="topic-image"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            onchange={handleFileChange}
+          />
+          <p class="drop-hint">
+            {imageProcessing
+              ? '画像を圧縮中...'
+              : '画像ファイルを選択、またはここにドラッグ＆ドロップ'}
+          </p>
+        </div>
+
+        {#if newImageDataUrl}
+          <div class="preview-box">
+            <img src={newImageDataUrl} alt="添付画像のプレビュー" class="preview-img" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick={clearSelectedImage}>
+              画像を取り消す
+            </button>
+          </div>
+        {/if}
+      </div>
+
+      <button type="submit" class="btn btn-primary" disabled={submitting || imageProcessing}>
         {submitting ? '追加中...' : '話題を追加'}
       </button>
     </form>
@@ -273,6 +355,25 @@
               <p class="topic-desc">{topic.description}</p>
             {/if}
 
+            {#if topic.imageUrl}
+              <div class="topic-thumb-wrap">
+                <button
+                  type="button"
+                  class="thumb-btn"
+                  onclick={() =>
+                    (lightboxImage = { src: topic.imageUrl!, alt: `${topic.title} の添付画像` })}
+                  aria-label={`${topic.title} の画像を拡大表示`}
+                >
+                  <img
+                    src={topic.imageUrl}
+                    alt={`${topic.title} の添付画像`}
+                    class="topic-thumb"
+                    loading="lazy"
+                  />
+                </button>
+              </div>
+            {/if}
+
             <div class="topic-footer">
               <a
                 class="comment-link"
@@ -319,6 +420,13 @@
   url={shareUrl}
   themeTitle={theme.title}
   onClose={() => (qrOpen = false)}
+/>
+
+<ImageLightboxModal
+  open={lightboxImage !== null}
+  src={lightboxImage?.src ?? ''}
+  alt={lightboxImage?.alt ?? ''}
+  onClose={() => (lightboxImage = null)}
 />
 
 <style>
@@ -370,6 +478,65 @@
     display: grid;
     grid-template-columns: 1fr 220px;
     gap: 0.75rem;
+  }
+
+  .drop-zone {
+    border: 1.5px dashed var(--border);
+    border-radius: 10px;
+    padding: 0.75rem;
+    background: var(--surface-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .drop-zone.dragging {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+
+  .drop-hint {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+
+  .preview-box {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+
+  .preview-img {
+    width: 96px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .topic-thumb-wrap {
+    margin-bottom: 0.75rem;
+  }
+
+  .thumb-btn {
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--surface-muted);
+    cursor: zoom-in;
+    display: inline-block;
+  }
+
+  .topic-thumb {
+    display: block;
+    max-width: 240px;
+    max-height: 160px;
+    width: auto;
+    height: auto;
+    object-fit: cover;
   }
 
   .controls {

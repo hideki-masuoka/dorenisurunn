@@ -13,6 +13,7 @@ const sampleTopics: Topic[] = [
     likesCount: 2,
     commentsCount: 0,
     createdAt: '2026-12-04T01:00:00Z',
+    imageUrl: null,
     isOwner: false,
   },
   {
@@ -25,6 +26,7 @@ const sampleTopics: Topic[] = [
     likesCount: 5,
     commentsCount: 1,
     createdAt: '2026-12-04T02:00:00Z',
+    imageUrl: null,
     isOwner: true,
   },
   {
@@ -37,6 +39,7 @@ const sampleTopics: Topic[] = [
     likesCount: 1,
     commentsCount: 0,
     createdAt: '2026-12-04T03:00:00Z',
+    imageUrl: null,
     isOwner: false,
   },
 ];

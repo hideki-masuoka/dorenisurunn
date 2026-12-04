@@ -34,7 +34,7 @@ export async function fetchThemeBoard(themeId: string): Promise<{ theme: Theme; 
 
 export async function createTopic(
   themeId: string,
-  payload: { title: string; description: string; authorName: string },
+  payload: { title: string; description: string; authorName: string; imageDataUrl?: string | null },
 ): Promise<Topic> {
   const res = await requestJson<{ topic: Topic }>(
     `/api/themes/${encodeURIComponent(themeId)}/topics`,

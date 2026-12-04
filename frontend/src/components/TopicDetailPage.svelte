@@ -11,6 +11,7 @@
   import { getNickname, saveNickname } from '../lib/storage';
   import { STATUS_LABELS, formatDateTime } from '../lib/topicHelpers';
   import type { Comment, Theme, Topic, TopicStatus } from '../types';
+  import ImageLightboxModal from './ImageLightboxModal.svelte';
 
   interface Props {
     initialTheme: Theme;
@@ -29,6 +30,7 @@
   let authorName = $state(getNickname());
   let submitting = $state(false);
   let errorMessage = $state('');
+  let lightboxOpen = $state(false);
   let detailGeneration = 0;
 
   async function refreshDetail(): Promise<void> {
@@ -154,6 +156,19 @@
       <p class="detail-desc">{topic.description}</p>
     {/if}
 
+    {#if topic.imageUrl}
+      <div class="detail-image-wrap">
+        <button
+          type="button"
+          class="detail-image-btn"
+          onclick={() => (lightboxOpen = true)}
+          aria-label="画像を拡大表示"
+        >
+          <img src={topic.imageUrl} alt={`${topic.title} の添付画像`} class="detail-image" />
+        </button>
+      </div>
+    {/if}
+
     <div class="detail-actions">
       <button type="button" class="btn btn-primary" onclick={handleLike}>
         👏 イイネ ({topic.likesCount})
@@ -238,6 +253,15 @@
   </section>
 </main>
 
+{#if topic.imageUrl}
+  <ImageLightboxModal
+    open={lightboxOpen}
+    src={topic.imageUrl}
+    alt={`${topic.title} の添付画像`}
+    onClose={() => (lightboxOpen = false)}
+  />
+{/if}
+
 <style>
   .top-nav {
     display: flex;
@@ -293,6 +317,30 @@
     margin: 0 0 1rem;
     white-space: pre-wrap;
     color: var(--text);
+  }
+
+  .detail-image-wrap {
+    margin-bottom: 1rem;
+  }
+
+  .detail-image-btn {
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface-muted);
+    cursor: zoom-in;
+    display: inline-block;
+    max-width: 100%;
+  }
+
+  .detail-image {
+    display: block;
+    max-width: 100%;
+    max-height: 460px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
   }
 
   .detail-actions {

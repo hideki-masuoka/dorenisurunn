@@ -21,6 +21,7 @@ const topics: Topic[] = [
     likesCount: 1,
     commentsCount: 0,
     createdAt: '2026-12-04T01:00:00Z',
+    imageUrl: null,
     isOwner: true,
   },
   {
@@ -33,6 +34,7 @@ const topics: Topic[] = [
     likesCount: 4,
     commentsCount: 2,
     createdAt: '2026-12-04T02:00:00Z',
+    imageUrl: '/api/themes/theme-1/topics/top-2/image',
     isOwner: false,
   },
 ];
@@ -92,5 +94,11 @@ describe('ThemePage', () => {
     // QRシェアモーダルが開く
     await fireEvent.click(screen.getByRole('button', { name: 'QRコードでシェア' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
+
+    // 画像サムネイルをクリックすると拡大モーダルが開く
+    const thumbBtn = screen.getByRole('button', { name: '他人の話し中話題 の画像を拡大表示' });
+    await fireEvent.click(thumbBtn);
+    expect(screen.getByRole('dialog', { name: /拡大表示/ })).toBeInTheDocument();
   });
 });

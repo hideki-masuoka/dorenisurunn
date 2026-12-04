@@ -17,6 +17,7 @@ export interface Topic {
   likesCount: number;
   commentsCount: number;
   createdAt: string;
+  imageUrl: string | null;
   isOwner: boolean;
 }
 
