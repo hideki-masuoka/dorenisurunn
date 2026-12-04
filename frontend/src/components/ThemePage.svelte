@@ -25,6 +25,7 @@
     type StatusFilter,
   } from '../lib/topicHelpers';
   import type { Theme, Topic, TopicStatus } from '../types';
+  import Icon from './Icon.svelte';
   import ImageLightboxModal from './ImageLightboxModal.svelte';
   import QrShareModal from './QrShareModal.svelte';
   import TopicEditModal from './TopicEditModal.svelte';
@@ -239,13 +240,16 @@
         aria-pressed={projectorMode}
         onclick={toggleProjectorMode}
       >
-        {projectorMode ? '📺 通常表示に戻す' : '📺 プロジェクタ表示'}
+        <Icon name="projector" size={16} />
+        <span>{projectorMode ? '通常表示に戻す' : 'プロジェクタ表示'}</span>
       </button>
       <button type="button" class="btn btn-secondary" onclick={refreshBoard} disabled={refreshing}>
-        {refreshing ? '更新中...' : '最新に更新'}
+        <Icon name="refresh" size={15} />
+        <span>{refreshing ? '更新中...' : '最新に更新'}</span>
       </button>
       <button type="button" class="btn btn-primary" onclick={() => (qrOpen = true)}>
-        QRコードでシェア
+        <Icon name="qr" size={16} />
+        <span>QRコードでシェア</span>
       </button>
     </div>
   </nav>
@@ -368,12 +372,14 @@
               onclick={() => handleLike(topic.id)}
               aria-label={`${topic.title} にイイネする（現在 ${topic.likesCount} 件）`}
             >
-              <span class="like-icon" aria-hidden="true">👏</span>
+              <Icon name="thumb" size={16} />
               <span class="like-count">{topic.likesCount}</span>
             </button>
 
             <a class="comment-link" href={buildTopicLink(theme.id, topic.id, projectorMode)}>
-              💬 {topic.commentsCount} 詳細
+              <Icon name="comment" size={15} />
+              <span class="comment-count">{topic.commentsCount}</span>
+              <span>詳細</span>
             </a>
           </div>
 
@@ -398,14 +404,16 @@
                 class="btn btn-secondary btn-sm"
                 onclick={() => (editingTopic = topic)}
               >
-                編集
+                <Icon name="edit" size={14} />
+                <span>編集</span>
               </button>
               <button
                 type="button"
                 class="btn btn-danger btn-sm"
                 onclick={() => handleDelete(topic.id)}
               >
-                削除
+                <Icon name="trash" size={14} />
+                <span>削除</span>
               </button>
             {/if}
           </div>
@@ -690,7 +698,7 @@
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text-muted);
-    border-radius: 999px;
+    border-radius: 5px;
     padding: 0.35rem 0.85rem;
     font-size: 0.88rem;
     font-weight: 600;
@@ -773,20 +781,25 @@
     flex-direction: column;
     padding: 0;
     overflow: hidden;
+    transition: border-color 0.14s ease;
+  }
+
+  .topic-card:hover {
+    border-color: var(--border-strong);
   }
 
   .topic-card.is-discussing {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 
   .like-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.38rem 0.72rem;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    gap: 0.4rem;
+    padding: 0.36rem 0.72rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
     background: var(--surface-muted);
     color: var(--text);
     cursor: pointer;
@@ -799,19 +812,17 @@
   .like-btn:hover {
     background: var(--primary-soft);
     border-color: var(--primary);
+    color: var(--primary);
   }
 
   .like-btn:active {
-    transform: scale(0.94);
-  }
-
-  .like-icon {
-    font-size: 1rem;
-    line-height: 1;
+    transform: translateY(1px);
   }
 
   .like-count {
-    font-size: 0.95rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.92rem;
     font-weight: 700;
     color: var(--primary);
   }
@@ -834,11 +845,18 @@
     margin-bottom: 0.45rem;
   }
 
+  .date {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    margin-left: auto;
+  }
+
   .status-pill {
     font-weight: 700;
     font-size: 0.74rem;
-    padding: 0.15rem 0.55rem;
-    border-radius: 999px;
+    padding: 0.15rem 0.5rem;
+    border-radius: 4px;
+    letter-spacing: 0.02em;
   }
 
   .status-pending {
@@ -848,7 +866,7 @@
 
   .status-discussing {
     background: var(--accent-soft);
-    color: #92400e;
+    color: #9a3412;
   }
 
   .status-done {
@@ -899,8 +917,16 @@
   }
 
   .comment-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
     font-size: 0.86rem;
     font-weight: 600;
+  }
+
+  .comment-count {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
   }
 
   .topic-actions {
@@ -937,7 +963,7 @@
     align-items: center;
     gap: 1.5rem;
     border-width: 2px;
-    border-color: #94a3b8;
+    border-color: #44403c;
   }
 
   .theme-header-main {
@@ -947,12 +973,12 @@
 
   .projector-mode .theme-header h1 {
     font-size: 2rem;
-    color: #0f172a;
+    color: #0c0a09;
   }
 
   .projector-mode .theme-desc {
     font-size: 1.15rem;
-    color: #1e293b;
+    color: #292524;
   }
 
   .mini-qr-btn {
@@ -961,8 +987,8 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.5rem;
-    border: 2px solid #94a3b8;
-    border-radius: 12px;
+    border: 2px solid #44403c;
+    border-radius: 8px;
     background: #ffffff;
     cursor: zoom-in;
     flex-shrink: 0;
@@ -971,7 +997,7 @@
   .mini-qr-btn span {
     font-size: 0.78rem;
     font-weight: 700;
-    color: #0f172a;
+    color: #0c0a09;
   }
 
   .focused-section {
@@ -1034,7 +1060,7 @@
 
   .projector-mode .topic-card {
     border-width: 2px;
-    border-color: #94a3b8;
+    border-color: #57534e;
   }
 
   .projector-mode .topic-title {
@@ -1043,7 +1069,7 @@
 
   .projector-mode .topic-desc {
     font-size: 1.02rem;
-    color: #1e293b;
+    color: #292524;
   }
 
   .projector-mode .like-btn {

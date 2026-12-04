@@ -16,6 +16,7 @@
   } from '../lib/projector';
   import { STATUS_LABELS, formatDateTime } from '../lib/topicHelpers';
   import type { Comment, Theme, Topic, TopicStatus } from '../types';
+  import Icon from './Icon.svelte';
   import ImageLightboxModal from './ImageLightboxModal.svelte';
   import TopicEditModal from './TopicEditModal.svelte';
 
@@ -156,10 +157,12 @@
         aria-pressed={projectorMode}
         onclick={toggleProjectorMode}
       >
-        {projectorMode ? '📺 通常表示に戻す' : '📺 プロジェクタ表示'}
+        <Icon name="projector" size={16} />
+        <span>{projectorMode ? '通常表示に戻す' : 'プロジェクタ表示'}</span>
       </button>
       <button type="button" class="btn btn-secondary" onclick={refreshDetail} disabled={refreshing}>
-        {refreshing ? '更新中...' : '最新に更新'}
+        <Icon name="refresh" size={15} />
+        <span>{refreshing ? '更新中...' : '最新に更新'}</span>
       </button>
     </div>
   </nav>
@@ -197,7 +200,8 @@
 
       <div class="detail-actions">
         <button type="button" class="btn btn-primary" onclick={handleLike}>
-          👏 イイネ ({topic.likesCount})
+          <Icon name="thumb" size={16} />
+          <span>イイネ ({topic.likesCount})</span>
         </button>
 
         <select
@@ -213,10 +217,12 @@
 
         {#if topic.isOwner && !projectorMode}
           <button type="button" class="btn btn-secondary" onclick={() => (editingOpen = true)}>
-            編集
+            <Icon name="edit" size={15} />
+            <span>編集</span>
           </button>
           <button type="button" class="btn btn-danger" onclick={handleDeleteTopic}>
-            この話題を削除
+            <Icon name="trash" size={15} />
+            <span>この話題を削除</span>
           </button>
         {/if}
       </div>
@@ -240,7 +246,8 @@
                     class="btn btn-danger btn-xs"
                     onclick={() => handleDeleteComment(comment.id)}
                   >
-                    削除
+                    <Icon name="trash" size={13} />
+                    <span>削除</span>
                   </button>
                 {/if}
               </div>
@@ -329,9 +336,10 @@
 
   .status-pill {
     font-weight: 700;
-    font-size: 0.75rem;
-    padding: 0.15rem 0.55rem;
-    border-radius: 999px;
+    font-size: 0.74rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 4px;
+    letter-spacing: 0.02em;
   }
 
   .status-pending {
@@ -341,7 +349,7 @@
 
   .status-discussing {
     background: var(--accent-soft);
-    color: #92400e;
+    color: #9a3412;
   }
 
   .status-done {
@@ -433,6 +441,8 @@
   }
 
   .comment-date {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
     color: var(--text-muted);
   }
 
@@ -484,21 +494,21 @@
   .projector-mode .detail-card,
   .projector-mode .comments-section {
     border-width: 2px;
-    border-color: #94a3b8;
+    border-color: #57534e;
   }
 
   .projector-mode .detail-card h1 {
     font-size: 2rem;
-    color: #0f172a;
+    color: #0c0a09;
   }
 
   .projector-mode .detail-desc {
     font-size: 1.2rem;
-    color: #1e293b;
+    color: #292524;
   }
 
   .projector-mode .comment-body {
     font-size: 1.12rem;
-    color: #0f172a;
+    color: #0c0a09;
   }
 </style>

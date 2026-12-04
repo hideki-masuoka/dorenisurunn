@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
+
   interface Props {
     open: boolean;
     src: string;
@@ -21,7 +23,8 @@
       onkeydown={(e) => e.key === 'Escape' && onClose()}
     >
       <button type="button" class="close-btn" onclick={onClose} aria-label="拡大表示を閉じる">
-        ✕ 閉じる
+        <Icon name="close" size={16} />
+        <span>閉じる</span>
       </button>
       <img {src} {alt} class="lightbox-image" />
     </div>
@@ -51,11 +54,14 @@
   }
 
   .close-btn {
-    background: rgba(255, 255, 255, 0.92);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: rgba(255, 255, 255, 0.95);
     color: var(--text);
-    border: none;
-    border-radius: 999px;
-    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    padding: 0.4rem 0.85rem;
     font-weight: 600;
     cursor: pointer;
   }

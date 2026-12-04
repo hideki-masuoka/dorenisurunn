@@ -1,21 +1,23 @@
 :root {
-  --bg: #f4f7f6;
+  --bg: #f6f4ee;
   --surface: #ffffff;
-  --surface-muted: #f8faf9;
-  --border: #dce4e1;
-  --text: #18221f;
-  --text-muted: #546661;
-  --primary: #0f766e;
-  --primary-hover: #0d5e58;
-  --primary-soft: #e6f4f1;
-  --accent: #d97706;
-  --accent-soft: #fef3c7;
-  --done: #475569;
-  --done-soft: #e2e8f0;
+  --surface-muted: #f1ede4;
+  --border: #dcd7cc;
+  --border-strong: #b9b2a4;
+  --text: #1c1917;
+  --text-muted: #57534e;
+  --primary: #155e4b;
+  --primary-hover: #0f4738;
+  --primary-soft: #e6f0ec;
+  --accent: #c2410c;
+  --accent-soft: #ffedd5;
+  --done: #57534e;
+  --done-soft: #e7e5e0;
   --danger: #b91c1c;
   --danger-soft: #fee2e2;
-  --radius: 12px;
-  --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --radius: 8px;
+  --shadow: 0 1px 0 rgba(28, 25, 23, 0.06);
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 *,
@@ -38,6 +40,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+}
+
 a {
   color: var(--primary);
   text-decoration: none;
@@ -57,7 +65,7 @@ select {
 .container {
   max-width: 880px;
   margin: 0 auto;
-  padding: 1.25rem 1rem 3rem;
+  padding: 1.5rem 1rem 3.5rem;
 }
 
 .card {
@@ -74,22 +82,23 @@ select {
   justify-content: center;
   gap: 0.4rem;
   border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 0.55rem 1rem;
+  border-radius: 6px;
+  padding: 0.5rem 0.95rem;
+  font-size: 0.92rem;
   font-weight: 600;
   cursor: pointer;
   transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
+    background-color 0.14s ease,
+    border-color 0.14s ease,
     transform 0.08s ease;
 }
 
 .btn:active {
-  transform: scale(0.98);
+  transform: translateY(1px);
 }
 
 .btn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -105,7 +114,7 @@ select {
 .btn-secondary {
   background: var(--surface);
   color: var(--text);
-  border-color: var(--border);
+  border-color: var(--border-strong);
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -115,7 +124,7 @@ select {
 .btn-danger {
   background: var(--surface);
   color: var(--danger);
-  border-color: #fecaca;
+  border-color: #fca5a5;
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -126,12 +135,13 @@ select {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  margin-bottom: 0.9rem;
+  margin-bottom: 0.95rem;
 }
 
 .field label {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 600;
+  color: var(--text);
 }
 
 .field input,
@@ -139,8 +149,8 @@ select {
 .field select {
   width: 100%;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
   background: #ffffff;
   color: var(--text);
 }
@@ -150,13 +160,14 @@ select {
 .field select:focus {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
+  border-color: var(--primary);
 }
 
 .error-banner {
   background: var(--danger-soft);
   color: var(--danger);
-  border: 1px solid #fecaca;
-  border-radius: 8px;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
   padding: 0.65rem 0.9rem;
   font-size: 0.9rem;
   margin-bottom: 1rem;

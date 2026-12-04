@@ -18,7 +18,7 @@ $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $e($pageTitle) ?></title>
     <meta name="description" content="<?= $e($pageDescription) ?>">
-    <meta name="theme-color" content="#0f766e">
+    <meta name="theme-color" content="#155e4b">
 
     <!-- OGP / SNS -->
     <meta property="og:type" content="website">
@@ -30,10 +30,10 @@ $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
     <meta name="twitter:title" content="<?= $e($pageTitle) ?>">
     <meta name="twitter:description" content="<?= $e($pageDescription) ?>">
 
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f766e'/%3E%3Ctext x='50%25' y='53%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700' font-size='28'%3ED%3C/text%3E%3C/svg%3E">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23155e4b'/%3E%3Ctext x='50%25' y='53%25' dominant-baseline='middle' text-anchor='middle' fill='%23f6f4ee' font-family='sans-serif' font-weight='700' font-size='28'%3ED%3C/text%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body>
     <div id="app"></div>

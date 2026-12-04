@@ -34,9 +34,11 @@
 
 <main class="container">
   <header class="hero">
-    <span class="badge">dorenisurunn</span>
+    <p class="eyebrow">DORENISURUNN // TOPIC BOARD</p>
     <h1>どれにするん？</h1>
-    <p>複数の話題を持ち寄って、イイネやコメントでピックアップしながら皆で話すための話題ボード</p>
+    <p class="lead">
+      複数の話題を持ち寄って、イイネやコメントでピックアップしながら皆で話すための話題ボード
+    </p>
   </header>
 
   <section class="card form-card">
@@ -98,29 +100,30 @@
 
 <style>
   .hero {
-    text-align: center;
-    padding: 1.5rem 0 1.75rem;
+    padding: 1rem 0 1.4rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 2px solid var(--text);
   }
 
-  .badge {
-    display: inline-block;
-    background: var(--primary-soft);
-    color: var(--primary);
+  .eyebrow {
+    margin: 0 0 0.35rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
     font-weight: 700;
-    font-size: 0.8rem;
-    padding: 0.25rem 0.7rem;
-    border-radius: 999px;
-    margin-bottom: 0.5rem;
+    letter-spacing: 0.08em;
+    color: var(--accent);
   }
 
   .hero h1 {
-    margin: 0 0 0.5rem;
-    font-size: 2rem;
+    margin: 0 0 0.45rem;
+    font-size: 2.15rem;
+    line-height: 1.2;
   }
 
-  .hero p {
+  .lead {
     margin: 0;
     color: var(--text-muted);
+    font-size: 0.98rem;
   }
 
   .form-card {
@@ -170,7 +173,9 @@
   }
 
   .recent-date {
-    font-size: 0.82rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
     color: var(--text-muted);
     white-space: nowrap;
   }
