@@ -145,6 +145,31 @@ final class FirestoreBoardRepository implements BoardRepositoryInterface
         return $decoded !== null ? $this->hydrateTopic($decoded, $themeId) : null;
     }
 
+    public function updateTopicContent(
+        string $themeId,
+        string $topicId,
+        string $title,
+        string $description,
+        ?string $imageDataUrl,
+    ): ?Topic {
+        $path = 'themes/' . rawurlencode($themeId) . '/topics/' . rawurlencode($topicId)
+            . '?updateMask.fieldPaths=title&updateMask.fieldPaths=description&updateMask.fieldPaths=imageDataUrl';
+        $response = $this->authorizedRequest('PATCH', $this->baseUrl() . '/' . $path, [
+            'fields' => [
+                'title' => ['stringValue' => $title],
+                'description' => ['stringValue' => $description],
+                'imageDataUrl' => ['stringValue' => $imageDataUrl ?? ''],
+            ],
+        ]);
+
+        if ($response === null || $response['status'] === 404 || $response['status'] >= 400) {
+            return null;
+        }
+
+        $decoded = $this->decodeJson($response['body']);
+        return $decoded !== null ? $this->hydrateTopic($decoded, $themeId) : null;
+    }
+
     public function deleteTopic(string $themeId, string $topicId): bool
     {
         $existing = $this->findTopic($themeId, $topicId);

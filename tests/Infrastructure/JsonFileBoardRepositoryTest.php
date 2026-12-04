@@ -79,6 +79,13 @@ final class JsonFileBoardRepositoryTest extends TestCase
 
         self::assertNull($this->repository->incrementTopicLikes('t1', 'missing'));
         self::assertNull($this->repository->updateTopicStatus('t1', 'missing', TopicStatus::Done));
+
+        $edited = $this->repository->updateTopicContent('t1', 'top1', '話題A改', '更新後詳細', null);
+        self::assertNotNull($edited);
+        self::assertSame('話題A改', $edited->title);
+        self::assertSame('更新後詳細', $edited->description);
+        self::assertNull($edited->imageDataUrl);
+        self::assertNull($this->repository->updateTopicContent('t1', 'missing', 'x', '', null));
     }
 
     public function testCommentLifecycleUpdatesCommentsCountAndDeletesCascade(): void

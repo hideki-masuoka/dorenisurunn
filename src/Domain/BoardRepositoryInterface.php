@@ -23,6 +23,14 @@ interface BoardRepositoryInterface
 
     public function updateTopicStatus(string $themeId, string $topicId, TopicStatus $status): ?Topic;
 
+    public function updateTopicContent(
+        string $themeId,
+        string $topicId,
+        string $title,
+        string $description,
+        ?string $imageDataUrl,
+    ): ?Topic;
+
     public function deleteTopic(string $themeId, string $topicId): bool;
 
     /**

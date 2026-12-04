@@ -82,7 +82,9 @@ final class AppRoutesTest extends TestCase
         $topicId = $createTopicRes['topic']['id'] ?? null;
         self::assertIsString($topicId);
         self::assertTrue($createTopicRes['topic']['isOwner']);
-        self::assertSame('/api/themes/' . $themeId . '/topics/' . $topicId . '/image', $createTopicRes['topic']['imageUrl'] ?? null);
+        $imageUrl = $createTopicRes['topic']['imageUrl'] ?? null;
+        self::assertIsString($imageUrl);
+        self::assertStringStartsWith('/api/themes/' . $themeId . '/topics/' . $topicId . '/image?v=', $imageUrl);
 
         // 3.5 画像配信エンドポイント確認
         $imageBody = $this->dispatch($this->createApp(), 'GET', '/api/themes/' . $themeId . '/topics/' . $topicId . '/image');
@@ -105,6 +107,30 @@ final class AppRoutesTest extends TestCase
         );
         self::assertIsArray($statusRes);
         self::assertSame('discussing', $statusRes['topic']['status'] ?? null);
+
+        // 5.5 話題編集（他人は403、本人は200）
+        $_SERVER['HTTP_X_AUTHOR_TOKEN'] = 'other-user';
+        $forbiddenEditApp = $this->createApp();
+        $this->dispatch($forbiddenEditApp, 'PATCH', '/api/themes/' . $themeId . '/topics/' . $topicId, [
+            'title' => '勝手に編集',
+            'description' => '',
+            'imageAction' => 'keep',
+        ]);
+        self::assertSame(403, $forbiddenEditApp->response()->status());
+
+        $_SERVER['HTTP_X_AUTHOR_TOKEN'] = 'owner-1';
+        $editApp = $this->createApp();
+        $editRes = json_decode(
+            $this->dispatch($editApp, 'PATCH', '/api/themes/' . $themeId . '/topics/' . $topicId, [
+                'title' => 'PHP 8.6 どう使う？（編集済み）',
+                'description' => '更新したメモ',
+                'imageAction' => 'remove',
+            ]),
+            true,
+        );
+        self::assertSame(200, $editApp->response()->status());
+        self::assertSame('PHP 8.6 どう使う？（編集済み）', $editRes['topic']['title'] ?? null);
+        self::assertNull($editRes['topic']['imageUrl'] ?? null);
 
         // 6. コメント投稿 & 詳細ページHTML
         $commentRes = json_decode(

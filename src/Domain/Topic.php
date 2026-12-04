@@ -31,7 +31,12 @@ final readonly class Topic
             return null;
         }
 
-        return sprintf('/api/themes/%s/topics/%s/image', rawurlencode($this->themeId), rawurlencode($this->id));
+        return sprintf(
+            '/api/themes/%s/topics/%s/image?v=%s',
+            rawurlencode($this->themeId),
+            rawurlencode($this->id),
+            substr(sha1($this->imageDataUrl), 0, 8),
+        );
     }
 
     /**

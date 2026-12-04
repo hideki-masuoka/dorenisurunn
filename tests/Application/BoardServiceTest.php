@@ -103,4 +103,28 @@ final class BoardServiceTest extends TestCase
         self::assertSame('image/jpeg', $image['mimeType']);
         self::assertSame($rawImage, $image['binary']);
     }
+
+    public function testUpdateTopicRequiresOwnerAndHandlesImageActions(): void
+    {
+        $theme = $this->service->createTheme('編集テスト', '');
+        $img1 = 'data:image/png;base64,' . base64_encode('img-one');
+        $topic = $this->service->createTopic($theme->id, '元のタイトル', '元の詳細', '', 'owner-1', $img1);
+
+        // 他人は編集不可
+        $forbidden = $this->service->updateTopic($theme->id, $topic->id, '改ざん', '', 'keep', null, 'other');
+        self::assertSame('forbidden', $forbidden['status']);
+
+        // keep で画像維持しつつタイトル更新
+        $kept = $this->service->updateTopic($theme->id, $topic->id, '新しいタイトル', '新しい詳細', 'keep', null, 'owner-1');
+        self::assertSame('updated', $kept['status']);
+        self::assertNotNull($kept['topic']);
+        self::assertSame('新しいタイトル', $kept['topic']->title);
+        self::assertSame($img1, $kept['topic']->imageDataUrl);
+
+        // remove で画像削除
+        $removed = $this->service->updateTopic($theme->id, $topic->id, '新しいタイトル', '新しい詳細', 'remove', null, 'owner-1');
+        self::assertSame('updated', $removed['status']);
+        self::assertNotNull($removed['topic']);
+        self::assertNull($removed['topic']->imageDataUrl);
+    }
 }

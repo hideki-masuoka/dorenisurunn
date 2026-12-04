@@ -198,6 +198,38 @@ final class AppFactory
             self::handleDeleteResult($app, $result, '話題が見つかりません。');
         });
 
+        $app->route('PATCH /api/themes/@themeId/topics/@topicId', static function (string $themeId, string $topicId) use ($app, $service): void {
+            $body = self::readJsonBody($app);
+            $token = self::resolveAuthorToken($app, $body);
+
+            try {
+                $result = $service->updateTopic(
+                    themeId: $themeId,
+                    topicId: $topicId,
+                    title: self::stringParam($body, 'title'),
+                    description: self::stringParam($body, 'description'),
+                    imageAction: self::stringParam($body, 'imageAction'),
+                    imageDataUrl: self::optionalStringParam($body, 'imageDataUrl'),
+                    authorToken: $token,
+                );
+            } catch (InvalidArgumentException $e) {
+                self::jsonError($app, 400, $e->getMessage());
+                return;
+            }
+
+            if ($result['status'] === 'forbidden') {
+                self::jsonError($app, 403, '自分の投稿のみ編集できます。');
+                return;
+            }
+
+            if ($result['status'] === 'not_found' || $result['topic'] === null) {
+                self::jsonError($app, 404, '話題が見つかりません。');
+                return;
+            }
+
+            self::jsonSuccess($app, ['topic' => $result['topic']->toPublicArray($token)]);
+        });
+
         $app->route('GET /api/themes/@themeId/topics/@topicId', static function (string $themeId, string $topicId) use ($app, $service): void {
             $token = self::resolveAuthorToken($app);
             $detail = $service->getTopicDetail($themeId, $topicId, $token);

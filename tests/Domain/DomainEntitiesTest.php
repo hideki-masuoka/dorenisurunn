@@ -108,7 +108,7 @@ final class DomainEntitiesTest extends TestCase
 
         $public = $topic->toPublicArray();
         self::assertArrayNotHasKey('imageDataUrl', $public);
-        self::assertSame('/api/themes/theme-1/topics/topic-img/image', $public['imageUrl']);
+        self::assertSame('/api/themes/theme-1/topics/topic-img/image?v=' . substr(sha1($dataUrl), 0, 8), $public['imageUrl']);
     }
 
     public function testTopicImageValidatesAndDecodesAllowedMimeTypes(): void

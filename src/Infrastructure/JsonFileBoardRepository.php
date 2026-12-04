@@ -125,6 +125,29 @@ final class JsonFileBoardRepository implements BoardRepositoryInterface
         });
     }
 
+    public function updateTopicContent(
+        string $themeId,
+        string $topicId,
+        string $title,
+        string $description,
+        ?string $imageDataUrl,
+    ): ?Topic {
+        /** @var ?Topic */
+        return $this->mutate(function (array $state) use ($themeId, $topicId, $title, $description, $imageDataUrl): array {
+            $row = $state['topics'][$topicId] ?? null;
+            if ($row === null || $row['themeId'] !== $themeId) {
+                return [$state, null];
+            }
+
+            $row['title'] = $title;
+            $row['description'] = $description;
+            $row['imageDataUrl'] = $imageDataUrl;
+            $state['topics'][$topicId] = $row;
+
+            return [$state, $this->hydrateTopic($row)];
+        });
+    }
+
     public function deleteTopic(string $themeId, string $topicId): bool
     {
         /** @var bool */

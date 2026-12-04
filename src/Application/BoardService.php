@@ -141,6 +141,45 @@ final readonly class BoardService
     }
 
     /**
+     * @return array{status: 'updated'|'not_found'|'forbidden', topic: ?Topic}
+     */
+    public function updateTopic(
+        string $themeId,
+        string $topicId,
+        string $title,
+        string $description,
+        string $imageAction,
+        ?string $imageDataUrl,
+        ?string $authorToken,
+    ): array {
+        $existing = $this->repository->findTopic($themeId, $topicId);
+        if ($existing === null) {
+            return ['status' => 'not_found', 'topic' => null];
+        }
+
+        if (!$existing->isOwnedBy($authorToken)) {
+            return ['status' => 'forbidden', 'topic' => null];
+        }
+
+        $cleanTitle = $this->requireText($title, '話題のタイトル', 120);
+        $cleanDesc = $this->optionalText($description, '詳細', 1000);
+
+        $nextImage = match ($imageAction) {
+            'keep', '' => $existing->imageDataUrl,
+            'remove' => null,
+            'replace' => TopicImage::normalizeOptionalDataUrl($imageDataUrl),
+            default => throw new InvalidArgumentException('不正な画像操作です。'),
+        };
+
+        $updated = $this->repository->updateTopicContent($themeId, $topicId, $cleanTitle, $cleanDesc, $nextImage);
+        if ($updated === null) {
+            return ['status' => 'not_found', 'topic' => null];
+        }
+
+        return ['status' => 'updated', 'topic' => $updated];
+    }
+
+    /**
      * @return 'deleted'|'not_found'|'forbidden'
      */
     public function deleteTopic(string $themeId, string $topicId, ?string $authorToken): string
