@@ -10,6 +10,7 @@ use App\Domain\BoardRepositoryInterface;
 use App\Infrastructure\CurlHttpClient;
 use App\Infrastructure\FirestoreBoardRepository;
 use App\Infrastructure\JsonFileBoardRepository;
+use App\Infrastructure\LinkPreviewFetcher;
 use App\Infrastructure\ViteAssetResolver;
 use flight\Engine;
 use InvalidArgumentException;
@@ -21,6 +22,7 @@ final class AppFactory
         string $rootDir,
         ?string $devServerUrl = null,
         ?BoardRepositoryInterface $repository = null,
+        ?LinkPreviewFetcher $linkPreviewFetcher = null,
     ): Engine {
         $app = new Engine();
         $app->set('flight.views.path', $rootDir . '/views');
@@ -28,6 +30,7 @@ final class AppFactory
 
         $boardRepo = $repository ?? self::createRepository($rootDir);
         $service = new BoardService($boardRepo);
+        $previewFetcher = $linkPreviewFetcher ?? new LinkPreviewFetcher(new CurlHttpClient());
 
         $resolvedDevServer = $devServerUrl ?? self::resolveEnv('VITE_DEV_SERVER_URL');
         $assetResolver = new ViteAssetResolver(
@@ -39,6 +42,23 @@ final class AppFactory
         $app->route('GET /health', static function () use ($app): void {
             $app->response()->header('Cache-Control', 'no-store');
             $app->json(['status' => 'ok']);
+        });
+
+        $app->route('GET /api/link-preview', static function () use ($app, $previewFetcher): void {
+            $rawUrl = $app->request()->query['url'] ?? '';
+            $targetUrl = is_string($rawUrl) ? $rawUrl : '';
+
+            try {
+                $preview = $previewFetcher->fetch($targetUrl);
+            } catch (InvalidArgumentException $e) {
+                self::jsonError($app, 400, $e->getMessage());
+                return;
+            }
+
+            $response = $app->response();
+            $response->header('Cache-Control', 'public, max-age=3600');
+            $response->header('X-Content-Type-Options', 'nosniff');
+            $app->json(['preview' => $preview], 200);
         });
 
         // HTML Pages

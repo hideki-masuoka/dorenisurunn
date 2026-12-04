@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Http;
 
 use App\Http\AppFactory;
+use App\Infrastructure\HttpClientInterface;
 use App\Infrastructure\JsonFileBoardRepository;
+use App\Infrastructure\LinkPreviewFetcher;
 use flight\Engine;
 use PHPUnit\Framework\TestCase;
 
@@ -169,6 +171,46 @@ final class AppRoutesTest extends TestCase
         );
         self::assertSame(200, $deleteApp->response()->status());
         self::assertTrue($deleteRes['ok'] ?? false);
+    }
+
+    public function testLinkPreviewRouteReturnsOgpAndBlocksUnsafeUrls(): void
+    {
+        $http = new class () implements HttpClientInterface {
+            public function request(string $method, string $url, array $headers = [], ?string $body = null, int $timeoutSeconds = 5): array
+            {
+                return [
+                    'status' => 200,
+                    'contentType' => 'text/html',
+                    'body' => '<html><head><meta property="og:title" content="Example Title" /></head></html>',
+                ];
+            }
+        };
+        $fetcher = new LinkPreviewFetcher($http, static fn (string $host): array => ['93.184.216.34']);
+
+        $app = AppFactory::create(
+            rootDir: dirname(__DIR__, 2),
+            devServerUrl: 'http://127.0.0.1:5173',
+            repository: new JsonFileBoardRepository($this->tempFile),
+            linkPreviewFetcher: $fetcher,
+        );
+        $app->set('flight.handle_errors', false);
+        $app->request()->query->setData(['url' => 'https://example.com/post']);
+        $body = $this->dispatch($app, 'GET', '/api/link-preview');
+        $decoded = json_decode($body, true);
+
+        self::assertSame(200, $app->response()->status());
+        self::assertSame('Example Title', $decoded['preview']['title'] ?? null);
+
+        $badApp = AppFactory::create(
+            rootDir: dirname(__DIR__, 2),
+            devServerUrl: 'http://127.0.0.1:5173',
+            repository: new JsonFileBoardRepository($this->tempFile),
+            linkPreviewFetcher: $fetcher,
+        );
+        $badApp->set('flight.handle_errors', false);
+        $badApp->request()->query->setData(['url' => 'http://127.0.0.1/internal']);
+        $this->dispatch($badApp, 'GET', '/api/link-preview');
+        self::assertSame(400, $badApp->response()->status());
     }
 
     private function createApp(): Engine
