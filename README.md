@@ -38,6 +38,7 @@ VITE_DEV_SERVER_URL=http://127.0.0.1:5173 composer dev
 
 - **Firestore Emulator**: `FIRESTORE_PROJECT_ID=demo-project FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`
 - **Google Cloud Run 本番**: `FIRESTORE_PROJECT_ID=<YOUR_GCP_PROJECT_ID>`（メタデータサーバーからアクセストークンを自動取得）
+- **コレクションプレフィックス（任意）**: `FIRESTORE_COLLECTION_PREFIX=dorenisurunn_`（`(default)` DB を他サービスと併用する場合の衝突回避用。`scripts/deploy.sh` ではデフォルト設定済み）
 
 ### 3. コンテナ確認（Docker Compose + FrankenPHP / PHP 8.6）
 
@@ -58,4 +59,16 @@ npm run check
 npm run lint
 npm run format:check
 npm run build
+```
+
+## デプロイ（Google Cloud Run）
+
+詳細は [working-docs/deploy-plan.md](working-docs/deploy-plan.md) を参照してください。
+
+```bash
+# ドライラン（品質チェック + コマンド確認）
+GCP_PROJECT_ID=<YOUR_GCP_PROJECT_ID> ./scripts/deploy.sh --dry-run
+
+# 本番デプロイ実行
+GCP_PROJECT_ID=<YOUR_GCP_PROJECT_ID> ./scripts/deploy.sh
 ```
